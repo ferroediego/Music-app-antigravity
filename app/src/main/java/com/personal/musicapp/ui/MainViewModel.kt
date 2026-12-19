@@ -682,6 +682,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsRepo.setGameQualityMode(mode) }
     }
 
+    fun saveGameHighScore(gameId: String, score: Int) {
+        viewModelScope.launch { prefsRepo.saveGameHighScore(gameId, score) }
+    }
+
     fun setTrackSortOrder(order: TrackSortOrder) {
         viewModelScope.launch { prefsRepo.setTrackSortOrder(order) }
     }

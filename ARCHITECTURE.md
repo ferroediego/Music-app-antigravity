@@ -20,20 +20,24 @@
 app/src/main/
 ├── assets/
 │   ├── ambient/              # Loops curtos leves (rain.wav, wind.wav, fireplace.wav, vinyl.wav)
-│   └── games/                # Jogos 100% offline (Three.js local + HTML/JS)
-│       ├── lib/three.min.js
-│       ├── flower_field/
-│       ├── endless_road/
-│       ├── flappy/
-│       └── zen_bubbles/
+│   └── games/                # Experiências & Jogos 100% offline (Three.js r128 local + HTML5 Canvas)
+│       ├── lib/
+│       │   ├── three.min.js
+│       │   └── music-hud.js  # Ponte PulseBridge + FPS cap + WebGL dispose + Mini-HUD flutuante
+│       ├── flower_field/     # 3D Low-Poly: Campo de Flores (Modo Apreciar)
+│       ├── endless_road/     # 3D Low-Poly: Estrada Infinita (Modo Viagem + Passageiro)
+│       ├── flappy/           # 2D Canvas: Flappy Minimalista
+│       ├── zen_bubbles/      # 2D Canvas: Gotas Zen
+│       ├── constellations/   # 2D Canvas: Constelações
+│       └── focus_orbit/      # 2D Canvas: Órbita de Foco
 ├── java/com/personal/musicapp/
 │   ├── audio/                # MediaSessionService, PlayerController, AudioLabEngine, Audio8D, AmbientMixer, export/ (M4A/WAV offline + Remix)
 │   ├── widget/               # Home Screen Widgets nativos (4x1 Compacto e 4x2 Expandido)
 │   ├── data/
 │   │   ├── local/            # Room Database v4 (MIGRATION_1_2, 2_3, 3_4), DAOs, Entities (TrackMeta, Playlist, Mood, CustomDspPreset, TrackSpeedAutomation, PlayHistory)
-│   │   ├── model/            # Domain models imutáveis (Track, StatsAggregator, SpeedAutomationModels, TrackSorter, LrcLine)
+│   │   ├── model/            # Domain models imutáveis (Track, StatsAggregator, SpeedAutomationModels, TrackSorter, GamesCatalog, LrcLine)
 │   │   ├── scanner/          # MediaStore scanner + parser de arquivos .lrc (direto + SAF)
-│   │   └── prefs/            # DataStore (tema, cores, performance, ambientMasterVolume, lockScreen settings, SAF lyrics URI)
+│   │   └── prefs/            # DataStore (tema, cores, performance, gameHighScores, ambientMasterVolume, lockScreen settings, SAF lyrics URI)
 │   ├── ui/
 │   │   ├── components/       # ArtworkImage, FullTrackInfoDialog, MultiSelectBatchComponents, ThinSlider
 │   │   ├── theme/            # ColorExtractor (Palette em Dispatchers.Default) + Claro/Escuro/AMOLED
@@ -43,7 +47,7 @@ app/src/main/
 │   │   ├── library/          # Músicas, Pastas, Álbuns, Artistas, Playlists + Seleção Múltipla em lote
 │   │   ├── lab/              # Laboratório DSP, Exportação Offline, Timeline de Velocidade, Estúdio de Remix
 │   │   ├── mood/             # Check-in Diário + Etiquetas + Mapa Emocional 2D
-│   │   ├── games/            # Host WebView com ciclo de vida otimizado de RAM (Fase 4)
+│   │   ├── games/            # Hub Compose (GamesScreen) + GameWebViewHost (WebViewAssetLoader offline + WebGL cleanup)
 │   │   ├── stats/            # Estatísticas (Regra dos 50% com duração cheia + Card Compartilhável)
 │   │   └── settings/         # Personalização, Tela de Bloqueio e Desempenho
 │   ├── MusicApplication.kt
@@ -52,8 +56,7 @@ app/src/main/
     └── build-apk.yml         # Compilação automática do APK no GitHub
 ```
 
-## 4. Roadmap Futuro (Fases 4 & 5)
-- **Fase 4 (Jogos Offline):** WebView local com ciclo de vida otimizado de RAM (`flower_field`, `endless_road`, `flappy`, `zen_bubbles`).
+## 4. Roadmap Futuro (Fase 5 — 100% Offline)
 - **Ideias de Expansão (Fase 5 — 100% Offline):**
   1. **Backup & Restauração Offline (`.json`):** Exportar/importar playlists, favoritos, presets manuais, etiquetas de humor, timelines de velocidade e histórico de reproduções via SAF para nunca perder dados ao trocar de celular.
   2. **Playlists Inteligentes (Smart Rules):** Regras dinâmicas offline (ex.: *Mais tocadas do mês + Humor Foco*, *Favoritas nunca tocadas há 30 dias*, *Duração > 3 min*) recalculadas automaticamente a partir do Room.

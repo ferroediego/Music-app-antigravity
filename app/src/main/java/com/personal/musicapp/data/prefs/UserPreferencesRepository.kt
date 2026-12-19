@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.personal.musicapp.data.model.GameHighScoresCodec
 import com.personal.musicapp.data.model.TrackSortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -35,6 +36,7 @@ data class UserPreferences(
     val dailyCheckInEnabled: Boolean = true,
     val gameTargetFps: Int = 60,
     val gameQualityMode: GameQualityMode = GameQualityMode.LIGHT,
+    val gameHighScores: Map<String, Int> = emptyMap(),
     val lyricsTreeUri: String? = null,
     val lastCheckInDate: String? = null,
     val fadeOutSeconds: Int = 0,
@@ -54,6 +56,7 @@ class UserPreferencesRepository(private val context: Context) {
         val DAILY_CHECKIN_ENABLED = booleanPreferencesKey("daily_checkin_enabled")
         val GAME_TARGET_FPS = intPreferencesKey("game_target_fps")
         val GAME_QUALITY_MODE = stringPreferencesKey("game_quality_mode")
+        val GAME_HIGH_SCORES = stringPreferencesKey("game_high_scores")
         val LYRICS_TREE_URI = stringPreferencesKey("lyrics_tree_uri")
         val LAST_CHECKIN_DATE = stringPreferencesKey("last_checkin_date")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
@@ -86,6 +89,7 @@ class UserPreferencesRepository(private val context: Context) {
             dailyCheckInEnabled = prefs[Keys.DAILY_CHECKIN_ENABLED] ?: true,
             gameTargetFps = prefs[Keys.GAME_TARGET_FPS] ?: 60,
             gameQualityMode = gameQuality,
+            gameHighScores = GameHighScoresCodec.decode(prefs[Keys.GAME_HIGH_SCORES]),
             lyricsTreeUri = prefs[Keys.LYRICS_TREE_URI],
             lastCheckInDate = prefs[Keys.LAST_CHECKIN_DATE],
             fadeOutSeconds = fadeOut,
@@ -162,5 +166,18 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLockScreenAutoOpenOnScreenOn(enabled: Boolean) {
         context.dataStore.edit { it[Keys.LOCK_SCREEN_AUTO_OPEN] = enabled }
+    }
+
+    suspend fun saveGameHighScore(gameId: String, score: Int) {
+        val cleanId = gameId.trim()
+        if (cleanId.isEmpty() || score < 0) return
+        context.dataStore.edit { prefs ->
+            val currentMap = GameHighScoresCodec.decode(prefs[Keys.GAME_HIGH_SCORES]).toMutableMap()
+            val prev = currentMap[cleanId] ?: 0
+            if (score > prev) {
+                currentMap[cleanId] = score
+                prefs[Keys.GAME_HIGH_SCORES] = GameHighScoresCodec.encode(currentMap)
+            }
+        }
     }
 }

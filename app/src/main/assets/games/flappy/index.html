@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
+<title>Flappy Minimalista · Pulse Music</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; touch-action: manipulation; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #sfx-btn {
+    position: fixed; right: 14px; bottom: max(22px, env(safe-area-inset-bottom));
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(18,20,30,0.62); color: #fff; font-size: 16px; z-index: 20; cursor: pointer;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<button id="sfx-btn" aria-label="Som dos efeitos">🔇</button>
+
+<script src="../lib/music-hud.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var bridge = window.PulseBridge;
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var sfxBtn = document.getElementById("sfx-btn");
+
+  var W = window.innerWidth, H = window.innerHeight;
+  var accent = "#7C5CFF";
+  var isDark = true;
+
+  var bestScore = bridge.loadHighScore("flappy");
+  var score = 0;
+  var mode = "ready"; // ready | playing | over
+  var bird = { x: 0, y: 0, vy: 0, r: 15, rot: 0 };
+  var pipes = [];
+  var particles = [];
+  var clouds = [];
+  var hillOffset = 0;
+  var spawnTimer = 0;
+  var overCooldown = 0;
+
+  function resize() {
+    var dpr = bridge.getPixelRatio();
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (mode === "ready") {
+      bird.x = W * 0.28;
+      bird.y = H * 0.48;
+    }
+  }
+
+  for (var c = 0; c < 6; c++) {
+    clouds.push({ x: Math.random() * W, y: 80 + Math.random() * (H * 0.35), w: 54 + Math.random() * 64, sp: 14 + Math.random() * 16 });
+  }
+
+  function resetGame() {
+    score = 0;
+    pipes = [];
+    particles = [];
+    spawnTimer = 0.25;
+    bird.x = W * 0.28;
+    bird.y = H * 0.48;
+    bird.vy = 0;
+    bird.rot = 0;
+    mode = "ready";
+  }
+
+  function flap() {
+    if (mode === "over") {
+      if (overCooldown <= 0) {
+        resetGame();
+        mode = "playing";
+        bird.vy = -370;
+        bridge.playSoftTone(480, 70, 0.035);
+      }
+      return;
+    }
+    if (mode === "ready") mode = "playing";
+    bird.vy = -370;
+    bridge.playSoftTone(480, 70, 0.035);
+    for (var i = 0; i < 5; i++) {
+      particles.push({
+        x: bird.x - 10, y: bird.y + 4,
+        vx: -40 - Math.random() * 65, vy: (Math.random() - 0.5) * 90,
+        life: 0.38, maxLife: 0.38, r: 3 + Math.random() * 2.5
+      });
+    }
+  }
+
+  function burstScore(px, py) {
+    for (var i = 0; i < 12; i++) {
+      var a = (i / 12) * Math.PI * 2;
+      var sp = 60 + Math.random() * 110;
+      particles.push({
+        x: px, y: py,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0.52, maxLife: 0.52, r: 3 + Math.random() * 3
+      });
+    }
+  }
+
+  function spawnPipe() {
+    var gap = Math.max(138, Math.min(176, H * 0.24));
+    var marginTop = 105;
+    var marginBottom = 135;
+    var gapCenter = marginTop + gap * 0.5 + Math.random() * Math.max(40, H - marginTop - marginBottom - gap);
+    pipes.push({ x: W + 40, w: 58, gapY: gapCenter, gapH: gap, scored: false });
+  }
+
+  canvas.addEventListener("pointerdown", function (e) {
+    if (e.target === sfxBtn) return;
+    flap();
+  });
+
+  sfxBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var on = bridge.toggleSfx();
+    sfxBtn.textContent = on ? "🔊" : "🔇";
+  });
+
+  bridge.onState(function (s) {
+    accent = s.accentColorHex || "#7C5CFF";
+    isDark = s.isDarkTheme !== false;
+    bestScore = Math.max(bestScore, bridge.loadHighScore("flappy"));
+    resize();
+  });
+
+  window.addEventListener("resize", resize);
+  resize();
+  resetGame();
+
+  var t = 0;
+  bridge.createLoop(function (dt) {
+    t += dt;
+    if (overCooldown > 0) overCooldown -= dt;
+
+    // Parallax clouds
+    for (var ci = 0; ci < clouds.length; ci++) {
+      clouds[ci].x -= clouds[ci].sp * dt * (mode === "playing" ? 1.4 : 0.7);
+      if (clouds[ci].x + clouds[ci].w < -20) {
+        clouds[ci].x = W + 40;
+        clouds[ci].y = 85 + Math.random() * (H * 0.34);
+      }
+    }
+
+    var groundY = H - 56;
+
+    if (mode === "ready") {
+      bird.y = H * 0.48 + Math.sin(t * 3.8) * 10;
+      bird.rot = Math.sin(t * 3.8) * 0.08;
+      hillOffset = (hillOffset + dt * 32) % 240;
+    } else if (mode === "playing") {
+      var pipeSpeed = Math.min(255, 175 + score * 2.5);
+      hillOffset = (hillOffset + dt * 65) % 240;
+
+      bird.vy += 1080 * dt;
+      bird.y += bird.vy * dt;
+      bird.rot = Math.max(-0.48, Math.min(1.15, bird.vy / 460));
+
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnPipe();
+        spawnTimer = Math.max(1.25, 1.72 - score * 0.012);
+      }
+
+      for (var i = pipes.length - 1; i >= 0; i--) {
+        var p = pipes[i];
+        p.x -= pipeSpeed * dt;
+
+        if (!p.scored && p.x + p.w * 0.5 < bird.x) {
+          p.scored = true;
+          score += 1;
+          if (score > bestScore) {
+            bestScore = bridge.saveHighScore("flappy", score);
+          }
+          burstScore(bird.x + 12, bird.y);
+          bridge.playSoftTone(740, 85, 0.04);
+        }
+
+        // Collision check
+        var inX = bird.x + bird.r * 0.82 > p.x && bird.x - bird.r * 0.82 < p.x + p.w;
+        var topH = p.gapY - p.gapH * 0.5;
+        var botY = p.gapY + p.gapH * 0.5;
+        if (inX && (bird.y - bird.r * 0.82 < topH || bird.y + bird.r * 0.82 > botY)) {
+          mode = "over";
+          overCooldown = 0.42;
+          bridge.playSoftTone(210, 160, 0.045);
+        }
+
+        if (p.x + p.w < -20) pipes.splice(i, 1);
+      }
+
+      if (bird.y + bird.r > groundY || bird.y - bird.r < 0) {
+        bird.y = Math.max(bird.r, Math.min(groundY - bird.r, bird.y));
+        mode = "over";
+        overCooldown = 0.42;
+        bridge.playSoftTone(210, 160, 0.045);
+      }
+    }
+
+    // Update particles
+    for (var pi = particles.length - 1; pi >= 0; pi--) {
+      var pt = particles[pi];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(pi, 1);
+    }
+
+    // --- Render ---
+    var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    if (isDark) {
+      bgGrad.addColorStop(0, "#0c1020");
+      bgGrad.addColorStop(1, "#1a2038");
+    } else {
+      bgGrad.addColorStop(0, "#dbeafe");
+      bgGrad.addColorStop(1, "#f5f7ff");
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Clouds
+    ctx.fillStyle = isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.75)";
+    for (var ci2 = 0; ci2 < clouds.length; ci2++) {
+      var cl = clouds[ci2];
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(cl.x, cl.y, cl.w, 18, 9) : ctx.fillRect(cl.x, cl.y, cl.w, 18);
+      ctx.fill();
+    }
+
+    // Parallax hills
+    ctx.fillStyle = isDark ? "rgba(255,255,255,0.045)" : "rgba(100,116,139,0.12)";
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    for (var hx = -240; hx <= W + 240; hx += 120) {
+      var xPos = hx - hillOffset;
+      ctx.quadraticCurveTo(xPos + 60, groundY - 76, xPos + 120, groundY);
+    }
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.fill();
+
+    // Pipes
+    var pipeColor = isDark ? "#2a3352" : "#cbd5e1";
+    var pipeCap = accent;
+    for (var k = 0; k < pipes.length; k++) {
+      var pp = pipes[k];
+      var tH = pp.gapY - pp.gapH * 0.5;
+      var bY = pp.gapY + pp.gapH * 0.5;
+      ctx.fillStyle = pipeColor;
+      ctx.fillRect(pp.x, 0, pp.w, Math.max(0, tH));
+      ctx.fillRect(pp.x, bY, pp.w, Math.max(0, groundY - bY));
+      ctx.fillStyle = pipeCap;
+      ctx.fillRect(pp.x - 3, tH - 12, pp.w + 6, 12);
+      ctx.fillRect(pp.x - 3, bY, pp.w + 6, 12);
+    }
+
+    // Ground
+    ctx.fillStyle = isDark ? "#131726" : "#e2e8f0";
+    ctx.fillRect(0, groundY, W, H - groundY);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(0, groundY, W, 3);
+    ctx.globalAlpha = 1;
+
+    // Particles
+    for (var pi2 = 0; pi2 < particles.length; pi2++) {
+      var p2 = particles[pi2];
+      ctx.globalAlpha = Math.max(0, p2.life / p2.maxLife);
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(p2.x, p2.y, p2.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Bird
+    ctx.save();
+    ctx.translate(bird.x, bird.y);
+    ctx.rotate(bird.rot);
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(0, 0, bird.r, 0, Math.PI * 2);
+    ctx.fill();
+    // Wing
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(-3, 2, 7, 4.5, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    // Eye
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(5, -4, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#111827";
+    ctx.beginPath();
+    ctx.arc(6.3, -4, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Score & Overlay Text
+    var fg = isDark ? "#F4F6FC" : "#151926";
+    ctx.textAlign = "center";
+    ctx.fillStyle = fg;
+    ctx.font = "700 44px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(String(score), W / 2, 118);
+
+    ctx.font = "600 12px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.globalAlpha = 0.65;
+    ctx.fillText("RECORDE: " + bestScore, W / 2, 138);
+    ctx.globalAlpha = 1;
+
+    if (mode === "ready") {
+      ctx.fillStyle = fg;
+      ctx.font = "600 16px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("Toque para voar", W / 2, H * 0.65);
+    } else if (mode === "over") {
+      ctx.fillStyle = isDark ? "rgba(12,15,24,0.78)" : "rgba(255,255,255,0.88)";
+      var bw = 236, bh = 116;
+      var bx = W / 2 - bw / 2, by = H * 0.42 - bh / 2;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 18) : ctx.fillRect(bx, by, bw, bh);
+      ctx.fill();
+
+      ctx.fillStyle = fg;
+      ctx.font = "700 20px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("Fim de voo", W / 2, by + 38);
+      ctx.font = "600 14px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillStyle = accent;
+      ctx.fillText("Pontos: " + score + "  ·  Recorde: " + bestScore, W / 2, by + 66);
+      ctx.fillStyle = fg;
+      ctx.globalAlpha = 0.72;
+      ctx.font = "500 12.5px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("Toque para tentar novamente", W / 2, by + 94);
+      ctx.globalAlpha = 1;
+    }
+  });
+})();
+</script>
+</body>
+</html>

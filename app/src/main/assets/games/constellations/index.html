@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
+<title>Constelações · Pulse Music</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #070b18; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; touch-action: manipulation; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #info-pill {
+    position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    padding: 9px 18px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #F1F5FF;
+    background: rgba(12, 16, 30, 0.72); border: 1px solid rgba(255,255,255,0.16);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; z-index: 18;
+    white-space: nowrap;
+  }
+  #sfx-btn {
+    position: fixed; right: 14px; bottom: max(22px, env(safe-area-inset-bottom));
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(18,20,30,0.62); color: #fff; font-size: 16px; z-index: 20; cursor: pointer;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div id="info-pill">Cassiopeia · Toque na estrela 1</div>
+<button id="sfx-btn" aria-label="Som dos efeitos">🔇</button>
+
+<script src="../lib/music-hud.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var bridge = window.PulseBridge;
+  var canvas = document.getElementById("sky");
+  var ctx = canvas.getContext("2d");
+  var infoPill = document.getElementById("info-pill");
+  var sfxBtn = document.getElementById("sfx-btn");
+
+  var W = window.innerWidth, H = window.innerHeight;
+  var accent = "#A855F7";
+  var completedCount = bridge.loadHighScore("constellations");
+
+  // Minimalist curated constellations (normalized 0..1 coordinates)
+  var CONSTELLATIONS = [
+    { name: "Cassiopeia", stars: [[0.18,0.46],[0.34,0.38],[0.50,0.48],[0.67,0.36],[0.83,0.47]] },
+    { name: "Cruzeiro do Sul", stars: [[0.50,0.26],[0.50,0.68],[0.30,0.44],[0.70,0.42],[0.50,0.44]] },
+    { name: "Ursa Menor", stars: [[0.22,0.34],[0.38,0.38],[0.52,0.44],[0.64,0.52],[0.78,0.50],[0.76,0.64],[0.61,0.62]] },
+    { name: "Lira", stars: [[0.50,0.28],[0.42,0.42],[0.56,0.44],[0.62,0.60],[0.46,0.62],[0.42,0.42]] },
+    { name: "Órion", stars: [[0.32,0.28],[0.66,0.30],[0.56,0.48],[0.48,0.50],[0.40,0.52],[0.34,0.70],[0.68,0.68]] },
+    { name: "Cisne", stars: [[0.50,0.26],[0.50,0.46],[0.50,0.68],[0.24,0.48],[0.76,0.46]] },
+    { name: "Coroa Boreal", stars: [[0.22,0.46],[0.32,0.56],[0.46,0.60],[0.60,0.56],[0.72,0.48],[0.78,0.38]] },
+    { name: "Pégaso", stars: [[0.30,0.34],[0.68,0.34],[0.68,0.62],[0.30,0.62],[0.30,0.34]] }
+  ];
+
+  var idx = completedCount % CONSTELLATIONS.length;
+  var nextStar = 0;
+  var fadeAlpha = 1;
+  var transitionState = "playing"; // playing | celebrate | fadeIn
+  var celebrateTimer = 0;
+  var bgStars = [];
+  var notes = [392, 440, 493.9, 587.3, 659.3, 784, 880];
+
+  function initBgStars() {
+    bgStars = [];
+    for (var i = 0; i < 85; i++) {
+      bgStars.push({
+        x: Math.random(), y: Math.random(),
+        r: 0.7 + Math.random() * 1.5,
+        phase: Math.random() * Math.PI * 2,
+        sp: 0.8 + Math.random() * 1.8
+      });
+    }
+  }
+
+  function resize() {
+    var dpr = bridge.getPixelRatio();
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function starCoords(norm) {
+    var padX = W * 0.06;
+    var padTop = Math.max(85, H * 0.14);
+    var usableW = W - padX * 2;
+    var usableH = H - padTop - 105;
+    return {
+      x: padX + norm[0] * usableW,
+      y: padTop + (norm[1] - 0.15) * usableH
+    };
+  }
+
+  function updateInfo() {
+    var cur = CONSTELLATIONS[idx];
+    if (transitionState === "celebrate") {
+      infoPill.textContent = "✦ " + cur.name + " completa · Total: " + completedCount;
+    } else {
+      infoPill.textContent = cur.name + " · Toque na estrela " + (nextStar + 1) + "/" + cur.stars.length;
+    }
+  }
+
+  function handleTap(px, py) {
+    if (transitionState !== "playing") return;
+    var cur = CONSTELLATIONS[idx];
+    var target = starCoords(cur.stars[nextStar]);
+    var hitRadius = Math.max(36, Math.min(54, W * 0.11));
+    if (Math.hypot(px - target.x, py - target.y) <= hitRadius) {
+      bridge.playSoftTone(notes[nextStar % notes.length], 150, 0.038);
+      nextStar += 1;
+      if (nextStar >= cur.stars.length) {
+        completedCount += 1;
+        bridge.saveHighScore("constellations", completedCount);
+        transitionState = "celebrate";
+        celebrateTimer = 1.65;
+        bridge.playSoftTone(987.8, 280, 0.042);
+      }
+      updateInfo();
+    }
+    // No penalty on wrong tap — completely calm experience
+  }
+
+  canvas.addEventListener("pointerdown", function (e) {
+    if (e.target === sfxBtn) return;
+    handleTap(e.clientX, e.clientY);
+  });
+
+  sfxBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var on = bridge.toggleSfx();
+    sfxBtn.textContent = on ? "🔊" : "🔇";
+  });
+
+  bridge.onState(function (s) {
+    accent = s.accentColorHex || "#A855F7";
+    completedCount = Math.max(completedCount, bridge.loadHighScore("constellations"));
+    resize();
+    updateInfo();
+  });
+
+  window.addEventListener("resize", resize);
+  initBgStars();
+  resize();
+  updateInfo();
+
+  var t = 0;
+  bridge.createLoop(function (dt) {
+    t += dt;
+
+    if (transitionState === "celebrate") {
+      celebrateTimer -= dt;
+      if (celebrateTimer <= 0.45) {
+        fadeAlpha = Math.max(0, celebrateTimer / 0.45);
+      }
+      if (celebrateTimer <= 0) {
+        idx = (idx + 1) % CONSTELLATIONS.length;
+        nextStar = 0;
+        transitionState = "fadeIn";
+        fadeAlpha = 0;
+        updateInfo();
+      }
+    } else if (transitionState === "fadeIn") {
+      fadeAlpha = Math.min(1, fadeAlpha + dt * 2.2);
+      if (fadeAlpha >= 1) transitionState = "playing";
+    }
+
+    // Night sky gradient
+    var grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#050814");
+    grad.addColorStop(0.55, "#0d142b");
+    grad.addColorStop(1, "#171f3e");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Twinkling background stars
+    for (var i = 0; i < bgStars.length; i++) {
+      var st = bgStars[i];
+      var tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * st.sp + st.phase));
+      ctx.fillStyle = "#ffffff";
+      ctx.globalAlpha = tw;
+      ctx.beginPath();
+      ctx.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    var cur = CONSTELLATIONS[idx];
+    ctx.save();
+    ctx.globalAlpha = fadeAlpha;
+
+    // Subtle guide dashed preview line to next star
+    if (nextStar > 0 && nextStar < cur.stars.length) {
+      var pPrev = starCoords(cur.stars[nextStar - 1]);
+      var pNext = starCoords(cur.stars[nextStar]);
+      ctx.save();
+      ctx.setLineDash([5, 7]);
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pPrev.x, pPrev.y);
+      ctx.lineTo(pNext.x, pNext.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Connected glowing constellation lines
+    if (nextStar > 1) {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.6;
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      var p0 = starCoords(cur.stars[0]);
+      ctx.moveTo(p0.x, p0.y);
+      for (var li = 1; li < nextStar; li++) {
+        var pl = starCoords(cur.stars[li]);
+        ctx.lineTo(pl.x, pl.y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Draw constellation stars
+    for (var si = 0; si < cur.stars.length; si++) {
+      var pos = starCoords(cur.stars[si]);
+      var done = si < nextStar;
+      var isTarget = si === nextStar && transitionState === "playing";
+
+      if (isTarget) {
+        var pulse = 15 + Math.sin(t * 4.2) * 5;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = fadeAlpha * (0.45 + 0.35 * Math.sin(t * 4.2));
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = fadeAlpha;
+      }
+
+      ctx.fillStyle = done ? accent : (isTarget ? "#ffffff" : "rgba(255,255,255,0.42)");
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, done ? 6.5 : (isTarget ? 7.5 : 4.5), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Number label
+      ctx.fillStyle = isTarget ? "#ffffff" : "rgba(240,245,255,0.72)";
+      ctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(String(si + 1), pos.x, pos.y - 13);
+    }
+
+    ctx.restore();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
+<title>Estrada Infinita · Pulse Music</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0c101b; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; touch-action: none; }
+  #scene-canvas { display: block; width: 100%; height: 100%; }
+  #window-overlay { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 12; }
+
+  /* Driver Steering Controls (visible only in 1st person manual mode) */
+  #steer-controls {
+    position: fixed; left: 18px; bottom: max(26px, env(safe-area-inset-bottom));
+    display: none; gap: 10px; z-index: 20;
+  }
+  #steer-controls.visible { display: flex; }
+  .steer-btn {
+    width: 56px; height: 56px; border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.28); background: rgba(16,20,32,0.58);
+    color: #fff; font-size: 20px; font-weight: 700;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .steer-btn:active { transform: scale(0.92); background: rgba(255,255,255,0.24); }
+
+  /* Bottom Quick Camera + Menu Bar */
+  #bottom-bar {
+    position: fixed; right: 14px; bottom: max(26px, env(safe-area-inset-bottom));
+    display: flex; align-items: center; gap: 8px; z-index: 24;
+  }
+  .pill-btn {
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(15, 18, 28, 0.72); color: #F4F6FB;
+    padding: 9px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.32); cursor: pointer;
+  }
+  .pill-btn:active { transform: scale(0.95); }
+
+  /* Collapsible Menu Drawer */
+  #menu-panel {
+    position: fixed; right: 14px; left: 14px; bottom: max(80px, calc(env(safe-area-inset-bottom) + 70px));
+    max-width: 400px; margin-left: auto;
+    background: rgba(14, 17, 27, 0.86); color: #F4F6FA;
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; padding: 14px 16px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    z-index: 30; display: none; flex-direction: column; gap: 11px;
+  }
+  #menu-panel.open { display: flex; }
+  .sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; opacity: 0.72; margin-bottom: 5px; font-weight: 700; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,0.10); color: #E8ECF6; border: 1px solid rgba(255,255,255,0.12);
+    cursor: pointer;
+  }
+  .chip.active { color: #FFFFFF; border-color: transparent; }
+
+  #badge-status {
+    position: fixed; left: 14px; top: max(58px, calc(env(safe-area-inset-top) + 48px));
+    background: rgba(14, 17, 27, 0.62); color: rgba(244,246,252,0.92);
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 999px;
+    padding: 5px 11px; font-size: 11px; font-weight: 600; z-index: 18;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene-canvas"></canvas>
+<canvas id="window-overlay"></canvas>
+
+<div id="badge-status">Passageiro (Banco de Trás) · Piloto automático</div>
+
+<div id="steer-controls">
+  <button class="steer-btn" id="btn-left">◀</button>
+  <button class="steer-btn" id="btn-right">▶</button>
+</div>
+
+<div id="menu-panel">
+  <div>
+    <div class="sec-title">Câmera</div>
+    <div class="chip-row" id="cam-chips">
+      <button class="chip active" data-val="passenger">Passageiro (Banco de Trás)</button>
+      <button class="chip" data-val="driver">1ª Pessoa (Motorista)</button>
+      <button class="chip" data-val="third">3ª Pessoa</button>
+    </div>
+  </div>
+  <div>
+    <div class="sec-title">Paisagem / Humor</div>
+    <div class="chip-row" id="mood-chips">
+      <button class="chip active" data-val="happy">Feliz</button>
+      <button class="chip" data-val="sad">Triste / Melancólico</button>
+    </div>
+  </div>
+  <div>
+    <div class="sec-title">Clima</div>
+    <div class="chip-row" id="weather-chips">
+      <button class="chip active" data-val="sun">Sol</button>
+      <button class="chip" data-val="sunset">Pôr do Sol</button>
+      <button class="chip" data-val="night">Noite</button>
+      <button class="chip" data-val="rain">Chuva</button>
+    </div>
+  </div>
+  <div>
+    <div class="sec-title">Velocidade de Cruzeiro</div>
+    <div class="chip-row" id="speed-chips">
+      <button class="chip" data-val="slow">Devagar</button>
+      <button class="chip active" data-val="normal">Normal</button>
+      <button class="chip" data-val="fast">Rápido</button>
+    </div>
+  </div>
+  <div id="autopilot-row" style="display:none;">
+    <div class="sec-title">Direção (1ª Pessoa)</div>
+    <div class="chip-row" id="pilot-chips">
+      <button class="chip active" data-val="auto">Piloto Automático</button>
+      <button class="chip" data-val="manual">Manual (◀ ▶)</button>
+    </div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <button class="pill-btn" id="quick-cam-btn">🎥 Câmera</button>
+  <button class="pill-btn" id="menu-btn">☰ Menu</button>
+</div>
+
+<script src="../lib/three.min.js"></script>
+<script src="../lib/music-hud.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var bridge = window.PulseBridge;
+  var initialState = bridge.getState();
+  var isBalanced = initialState.graphicsQuality === "BALANCED";
+  var accentColor = initialState.accentColorHex || "#7C5CFF";
+
+  // Seed emotional scenery directly from user's current mood
+  var isSadMood = initialState.currentMood === "TRISTE" || initialState.currentMood === "NOSTALGICO";
+  var cfg = {
+    camera: "passenger", // Highlighted feature: Back-Seat Passenger with full autopilot
+    mood: isSadMood ? "sad" : "happy",
+    weather: isSadMood ? (initialState.currentMood === "TRISTE" ? "rain" : "sunset") : "sun",
+    speed: "normal",
+    driverPilot: "auto"
+  };
+
+  var SPEEDS = { slow: 18, normal: 30, fast: 46 };
+  var menuOpen = false;
+  var passengerLookYaw = 0;   // Drag left/right in passenger mode
+  var passengerLookPitch = 0; // Drag up/down in passenger mode
+  var carLaneX = 1.9;         // Right lane default
+  var targetLaneX = 1.9;
+  var steerLeft = false, steerRight = false;
+  var travelDist = 0;
+
+  // Renderer (shadowMap strictly disabled for Snapdragon 680)
+  var canvas = document.getElementById("scene-canvas");
+  var renderer = new THREE.WebGLRenderer({
+    canvas: canvas,
+    antialias: isBalanced,
+    powerPreference: "low-power"
+  });
+  renderer.shadowMap.enabled = false;
+  renderer.setPixelRatio(bridge.getPixelRatio());
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+  // 2D Overlay for Passenger Window Frame + Raindrop Streaks
+  var ovCanvas = document.getElementById("window-overlay");
+  var ovCtx = ovCanvas.getContext("2d");
+  var windowDrops = [];
+  for (var di = 0; di < (isBalanced ? 36 : 22); di++) {
+    windowDrops.push({
+      x: Math.random(),
+      y: Math.random(),
+      len: 10 + Math.random() * 24,
+      speed: 0.18 + Math.random() * 0.35,
+      r: 1.4 + Math.random() * 1.8
+    });
+  }
+
+  function resizeOverlay() {
+    var dpr = bridge.getPixelRatio();
+    ovCanvas.width = Math.floor(window.innerWidth * dpr);
+    ovCanvas.height = Math.floor(window.innerHeight * dpr);
+    ovCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resizeOverlay();
+
+  var scene = new THREE.Scene();
+  var fog = new THREE.FogExp2(0x88bce8, 0.0085);
+  scene.fog = fog;
+
+  var camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.1, 260);
+
+  // Lights
+  var hemiLight = new THREE.HemisphereLight(0xd9efff, 0x3b4d3e, 0.95);
+  scene.add(hemiLight);
+  var dirLight = new THREE.DirectionalLight(0xfff1d6, 0.9);
+  dirLight.position.set(22, 34, -30);
+  scene.add(dirLight);
+
+  // Procedural Sky Dome
+  var skyCanvas = document.createElement("canvas");
+  skyCanvas.width = 64; skyCanvas.height = 256;
+  var skyCtx = skyCanvas.getContext("2d");
+  var skyTex = new THREE.CanvasTexture(skyCanvas);
+  var skyMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(220, 18, 12),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
+  );
+  scene.add(skyMesh);
+
+  // Stars
+  var starCount = isBalanced ? 220 : 120;
+  var starPos = new Float32Array(starCount * 3);
+  for (var si = 0; si < starCount; si++) {
+    var a = Math.random() * Math.PI * 2;
+    var el = Math.random() * Math.PI * 0.42;
+    starPos[si * 3] = 190 * Math.sin(el) * Math.cos(a);
+    starPos[si * 3 + 1] = 190 * Math.cos(el) + 12;
+    starPos[si * 3 + 2] = 190 * Math.sin(el) * Math.sin(a);
+  }
+  var starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+  var starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, transparent: true, opacity: 0, fog: false });
+  scene.add(new THREE.Points(starGeo, starMat));
+
+  // Procedural Asphalt Road Texture
+  function createRoadTexture() {
+    var c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    var ctx = c.getContext("2d");
+    ctx.fillStyle = "#2b2f38";
+    ctx.fillRect(0, 0, 256, 256);
+    // Subtle asphalt grain
+    for (var i = 0; i < 650; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.06)";
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    }
+    // White edge lines
+    ctx.fillStyle = "rgba(240,244,250,0.78)";
+    ctx.fillRect(14, 0, 6, 256);
+    ctx.fillRect(236, 0, 6, 256);
+    // Dashed center yellow/white divider
+    ctx.fillStyle = "rgba(255,214,102,0.88)";
+    ctx.fillRect(124, 18, 8, 92);
+    ctx.fillRect(124, 146, 8, 92);
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  // Soft Halo Texture for Street Lamps
+  function createHaloTexture() {
+    var c = document.createElement("canvas");
+    c.width = 64; c.height = 64;
+    var ctx = c.getContext("2d");
+    var g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, "rgba(255,230,175,0.95)");
+    g.addColorStop(0.35, "rgba(255,195,120,0.45)");
+    g.addColorStop(1, "rgba(255,175,90,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }
+
+  var roadMat = new THREE.MeshLambertMaterial({ map: createRoadTexture(), color: 0xffffff });
+  var groundMat = new THREE.MeshLambertMaterial({ color: 0x578e52 });
+  var mountainMat = new THREE.MeshLambertMaterial({ color: 0x4b6e68 });
+  var treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4230 });
+  var treeCrownMat = new THREE.MeshLambertMaterial({ color: 0x376e44 });
+  var poleMat = new THREE.MeshLambertMaterial({ color: 0x4b5363 });
+  var bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd79a });
+  var haloMat = new THREE.SpriteMaterial({
+    map: createHaloTexture(),
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+
+  // Shared Geometries for Recycled Highway Segments (Constant Memory)
+  var SEG_LEN = 24;
+  var SEG_COUNT = 12;
+  var roadGeo = new THREE.PlaneGeometry(10.5, SEG_LEN);
+  roadGeo.rotateX(-Math.PI / 2);
+  var shoulderGeo = new THREE.PlaneGeometry(160, SEG_LEN);
+  shoulderGeo.rotateX(-Math.PI / 2);
+  var mtGeo = new THREE.ConeGeometry(16, 22, 5);
+  var trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.0, 5);
+  var crownGeo = new THREE.ConeGeometry(1.5, 3.8, 6);
+  var poleGeo = new THREE.CylinderGeometry(0.08, 0.11, 6.2, 5);
+  var armGeo = new THREE.BoxGeometry(1.7, 0.10, 0.10);
+  var bulbGeo = new THREE.BoxGeometry(0.45, 0.12, 0.24);
+
+  var segments = [];
+  for (var i = 0; i < SEG_COUNT; i++) {
+    var seg = new THREE.Group();
+    seg.position.z = -i * SEG_LEN + 24;
+
+    var gnd = new THREE.Mesh(shoulderGeo, groundMat);
+    gnd.position.y = -0.05;
+    seg.add(gnd);
+
+    var road = new THREE.Mesh(roadGeo, roadMat);
+    road.position.y = 0;
+    seg.add(road);
+
+    // Distant low-poly mountains on both sides
+    for (var side = -1; side <= 1; side += 2) {
+      var mt = new THREE.Mesh(mtGeo, mountainMat);
+      var mtScale = 0.75 + ((i * 7 + (side > 0 ? 3 : 1)) % 5) * 0.25;
+      mt.scale.set(mtScale * 1.4, mtScale, mtScale * 1.2);
+      mt.position.set(side * (34 + (i % 3) * 9), 9 * mtScale, ((i % 2) - 0.5) * 8);
+      seg.add(mt);
+
+      // Roadside trees
+      for (var t = 0; t < 2; t++) {
+        var tx = side * (8.5 + ((i + t * 3) % 4) * 3.1);
+        var tz = (t === 0 ? -6 : 6);
+        var tr = new THREE.Mesh(trunkGeo, treeTrunkMat);
+        tr.position.set(tx, 1.0, tz);
+        seg.add(tr);
+        var cr = new THREE.Mesh(crownGeo, treeCrownMat);
+        cr.position.set(tx, 3.4, tz);
+        seg.add(cr);
+      }
+    }
+
+    // Street Lamp Post (alternating sides)
+    var lampSide = i % 2 === 0 ? 1 : -1;
+    var pole = new THREE.Mesh(poleGeo, poleMat);
+    pole.position.set(lampSide * 6.0, 3.1, 0);
+    seg.add(pole);
+
+    var arm = new THREE.Mesh(armGeo, poleMat);
+    arm.position.set(lampSide * 5.2, 6.1, 0);
+    seg.add(arm);
+
+    var bulb = new THREE.Mesh(bulbGeo, bulbMat);
+    bulb.position.set(lampSide * 4.5, 6.02, 0);
+    seg.add(bulb);
+
+    var halo = new THREE.Sprite(haloMat);
+    halo.position.set(lampSide * 4.5, 5.95, 0);
+    halo.scale.set(5.4, 5.4, 1);
+    seg.add(halo);
+
+    scene.add(seg);
+    segments.push(seg);
+  }
+
+  // Stylized Low-Poly Car (for 3rd Person + Dashboard/Steering Wheel for 1st Person)
+  var carGroup = new THREE.Group();
+  var bodyMat = new THREE.MeshLambertMaterial({ color: 0x3b4863 });
+  var cabinMat = new THREE.MeshLambertMaterial({ color: 0x1a2233 });
+  var tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b4d });
+  var headMat = new THREE.MeshBasicMaterial({ color: 0xfff3cc });
+
+  var chassis = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.62, 4.2), bodyMat);
+  chassis.position.set(0, 0.56, 0);
+  carGroup.add(chassis);
+
+  var cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.58, 2.2), cabinMat);
+  cabin.position.set(0, 1.12, 0.15);
+  carGroup.add(cabin);
+
+  // Wheels
+  var wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 8);
+  wheelGeo.rotateZ(Math.PI / 2);
+  var wheelMat = new THREE.MeshLambertMaterial({ color: 0x16181f });
+  var wheelOffsets = [[-0.96, 0.32, -1.25], [0.96, 0.32, -1.25], [-0.96, 0.32, 1.25], [0.96, 0.32, 1.25]];
+  for (var wi = 0; wi < wheelOffsets.length; wi++) {
+    var wh = new THREE.Mesh(wheelGeo, wheelMat);
+    wh.position.set(wheelOffsets[wi][0], wheelOffsets[wi][1], wheelOffsets[wi][2]);
+    carGroup.add(wh);
+  }
+
+  // Taillights
+  var tl1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.08), tailMat);
+  tl1.position.set(-0.62, 0.66, 2.11);
+  var tl2 = tl1.clone(); tl2.position.x = 0.62;
+  carGroup.add(tl1, tl2);
+
+  // Headlight Beams (additive translucent cones visible at night / rain / sad)
+  var beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff2cc, transparent: true, opacity: 0.0,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+  });
+  var beamGeo = new THREE.ConeGeometry(2.6, 18, 10, 1, true);
+  beamGeo.rotateX(-Math.PI / 2);
+  var beamL = new THREE.Mesh(beamGeo, beamMat);
+  beamL.position.set(-0.65, 0.55, -11.0);
+  var beamR = beamL.clone(); beamR.position.x = 0.65;
+  carGroup.add(beamL, beamR);
+
+  // Minimalist Cockpit Interior (shown only in 1st Person Driver)
+  var cockpitGroup = new THREE.Group();
+  var dashMat = new THREE.MeshLambertMaterial({ color: 0x171a24 });
+  var dash = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.42, 0.72), dashMat);
+  dash.position.set(0, 0.88, -0.78);
+  cockpitGroup.add(dash);
+
+  var wheelRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.18, 0.028, 6, 16),
+    new THREE.MeshLambertMaterial({ color: 0x2a3142 })
+  );
+  wheelRing.position.set(-0.34, 1.02, -0.52);
+  wheelRing.rotation.x = -0.35;
+  cockpitGroup.add(wheelRing);
+
+  var speedGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.32, 0.09),
+    new THREE.MeshBasicMaterial({ color: 0x7c5cff })
+  );
+  speedGlow.position.set(-0.34, 1.07, -0.42);
+  cockpitGroup.add(speedGlow);
+  carGroup.add(cockpitGroup);
+
+  scene.add(carGroup);
+
+  // 3D Rain Particles
+  var rainCount = isBalanced ? 360 : 210;
+  var rainPos = new Float32Array(rainCount * 3);
+  for (var r = 0; r < rainCount; r++) {
+    rainPos[r * 3] = (Math.random() - 0.5) * 28;
+    rainPos[r * 3 + 1] = Math.random() * 14;
+    rainPos[r * 3 + 2] = -Math.random() * 44 + 8;
+  }
+  var rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+  var rainMat = new THREE.PointsMaterial({ color: 0xbfdfff, size: 0.14, transparent: true, opacity: 0.65 });
+  var rainPoints = new THREE.Points(rainGeo, rainMat);
+  rainPoints.visible = false;
+  scene.add(rainPoints);
+
+  function applyAtmosphere() {
+    var top, mid, bot, fogHex, gndHex, mtHex, treeHex, hemiS, hemiG, sunInt, lampsOn;
+
+    if (cfg.mood === "sad") {
+      // Melancholic cool blue-grey aesthetic with illuminated street lamps
+      lampsOn = true;
+      if (cfg.weather === "night") {
+        top = "#060914"; mid = "#101b33"; bot = "#1e2e4d"; fogHex = 0x131d33;
+        gndHex = 0x1b2733; mtHex = 0x182538; treeHex = 0x192b36; hemiS = 0x526b9c; hemiG = 0x141d29; sunInt = 0.25;
+      } else if (cfg.weather === "sunset") {
+        top = "#1d2642"; mid = "#4b4b6e"; bot = "#806d80"; fogHex = 0x4c4e6b;
+        gndHex = 0x2d3a45; mtHex = 0x303c52; treeHex = 0x253b42; hemiS = 0x8d97bd; hemiG = 0x222a36; sunInt = 0.45;
+      } else {
+        // Rain or overcast sad day
+        top = "#1a2538"; mid = "#3c4f69"; bot = "#6b7d94"; fogHex = 0x45566e;
+        gndHex = 0x2b3d47; mtHex = 0x2f4154; treeHex = 0x243d40; hemiS = 0x8ea7c7; hemiG = 0x1f2b33; sunInt = 0.42;
+      }
+      roadMat.color.setHex(0x8899b3); // Wet damp asphalt tint
+    } else {
+      // Happy warm vibrant scenery
+      if (cfg.weather === "night") {
+        top = "#0b1126"; mid = "#1d2c59"; bot = "#35497a"; fogHex = 0x1c294f;
+        gndHex = 0x25423a; mtHex = 0x273959; treeHex = 0x224a3e; hemiS = 0x7692cf; hemiG = 0x1c2b29; sunInt = 0.35;
+        lampsOn = true;
+      } else if (cfg.weather === "sunset") {
+        top = "#3a2d6b"; mid = "#d66779"; bot = "#ffbe73"; fogHex = 0xd98e7c;
+        gndHex = 0x7c8a50; mtHex = 0x7a5770; treeHex = 0x4f7546; hemiS = 0xffc699; hemiG = 0x4d4347; sunInt = 0.85;
+        lampsOn = true;
+      } else if (cfg.weather === "rain") {
+        top = "#3c5573"; mid = "#6e89a6"; bot = "#a3b8cc"; fogHex = 0x7b93ab;
+        gndHex = 0x467353; mtHex = 0x4b6375; treeHex = 0x356147; hemiS = 0xb8cfe6; hemiG = 0x33473c; sunInt = 0.55;
+        lampsOn = true;
+      } else {
+        top = "#2f82db"; mid = "#7cc4f5"; bot = "#fceec7"; fogHex = 0x99cef0;
+        gndHex = 0x69ad5c; mtHex = 0x5c858c; treeHex = 0x408a4e; hemiS = 0xdff2ff; hemiG = 0x4c8248; sunInt = 1.0;
+        lampsOn = false;
+      }
+      roadMat.color.setHex(cfg.weather === "rain" ? 0x9eb0c4 : 0xffffff);
+    }
+
+    var grad = skyCtx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, top);
+    grad.addColorStop(0.55, mid);
+    grad.addColorStop(1.0, bot);
+    skyCtx.fillStyle = grad;
+    skyCtx.fillRect(0, 0, 64, 256);
+    skyTex.needsUpdate = true;
+
+    fog.color.setHex(fogHex);
+    fog.density = cfg.weather === "rain" ? 0.015 : (cfg.mood === "sad" ? 0.012 : 0.0075);
+    groundMat.color.setHex(gndHex);
+    mountainMat.color.setHex(mtHex);
+    treeCrownMat.color.setHex(treeHex);
+    hemiLight.color.setHex(hemiS);
+    hemiLight.groundColor.setHex(hemiG);
+    dirLight.intensity = sunInt;
+
+    starMat.opacity = cfg.weather === "night" ? 0.92 : (cfg.mood === "sad" && cfg.weather === "sunset" ? 0.45 : 0);
+    haloMat.opacity = lampsOn ? 0.88 : 0.0;
+    bulbMat.color.setHex(lampsOn ? 0xffe0a3 : 0x7a8291);
+    beamMat.opacity = lampsOn ? 0.16 : 0.0;
+    rainPoints.visible = cfg.weather === "rain";
+  }
+
+  // UI Wiring
+  var menuPanel = document.getElementById("menu-panel");
+  var menuBtn = document.getElementById("menu-btn");
+  var quickCamBtn = document.getElementById("quick-cam-btn");
+  var badgeStatus = document.getElementById("badge-status");
+  var steerControls = document.getElementById("steer-controls");
+  var autopilotRow = document.getElementById("autopilot-row");
+
+  function syncUi() {
+    var groups = [
+      ["cam-chips", cfg.camera],
+      ["mood-chips", cfg.mood],
+      ["weather-chips", cfg.weather],
+      ["speed-chips", cfg.speed],
+      ["pilot-chips", cfg.driverPilot]
+    ];
+    for (var g = 0; g < groups.length; g++) {
+      var el = document.getElementById(groups[g][0]);
+      var chips = el.querySelectorAll(".chip");
+      for (var i = 0; i < chips.length; i++) {
+        var active = chips[i].getAttribute("data-val") === groups[g][1];
+        chips[i].className = active ? "chip active" : "chip";
+        chips[i].style.background = active ? accentColor : "rgba(255,255,255,0.10)";
+      }
+    }
+
+    var isDriver = cfg.camera === "driver";
+    var isPassenger = cfg.camera === "passenger";
+    autopilotRow.style.display = isDriver ? "block" : "none";
+    steerControls.className = (isDriver && cfg.driverPilot === "manual") ? "visible" : "";
+
+    cockpitGroup.visible = isDriver;
+    chassis.visible = !isDriver && !isPassenger;
+    cabin.visible = !isDriver && !isPassenger;
+
+    if (isPassenger) {
+      badgeStatus.textContent = "Passageiro (Banco de Trás) · Piloto automático · Arraste para olhar";
+    } else if (isDriver) {
+      badgeStatus.textContent = cfg.driverPilot === "auto"
+        ? "1ª Pessoa (Motorista) · Piloto automático"
+        : "1ª Pessoa (Motorista) · Controle manual";
+    } else {
+      badgeStatus.textContent = "3ª Pessoa · Viagem contínua";
+    }
+    speedGlow.material.color.set(accentColor);
+  }
+
+  function bindGroup(id, key) {
+    document.getElementById(id).addEventListener("click", function (e) {
+      var btn = e.target.closest(".chip");
+      if (!btn) return;
+      cfg[key] = btn.getAttribute("data-val");
+      if (key === "camera") {
+        passengerLookYaw = 0;
+        passengerLookPitch = 0;
+      }
+      syncUi();
+      applyAtmosphere();
+    });
+  }
+  bindGroup("cam-chips", "camera");
+  bindGroup("mood-chips", "mood");
+  bindGroup("weather-chips", "weather");
+  bindGroup("speed-chips", "speed");
+  bindGroup("pilot-chips", "driverPilot");
+
+  menuBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    menuOpen = !menuOpen;
+    menuPanel.className = menuOpen ? "open" : "";
+  });
+
+  quickCamBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var order = ["passenger", "driver", "third"];
+    cfg.camera = order[(order.indexOf(cfg.camera) + 1) % order.length];
+    passengerLookYaw = 0;
+    passengerLookPitch = 0;
+    syncUi();
+  });
+
+  // Steering buttons for Driver manual mode
+  var btnL = document.getElementById("btn-left");
+  var btnR = document.getElementById("btn-right");
+  btnL.addEventListener("touchstart", function (e) { e.stopPropagation(); steerLeft = true; }, { passive: true });
+  btnL.addEventListener("touchend", function () { steerLeft = false; }, { passive: true });
+  btnL.addEventListener("touchcancel", function () { steerLeft = false; }, { passive: true });
+  btnR.addEventListener("touchstart", function (e) { e.stopPropagation(); steerRight = true; }, { passive: true });
+  btnR.addEventListener("touchend", function () { steerRight = false; }, { passive: true });
+  btnR.addEventListener("touchcancel", function () { steerRight = false; }, { passive: true });
+
+  // Drag look in Passenger (Back Seat) mode
+  var dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener("touchstart", function (e) {
+    if (menuOpen) {
+      menuOpen = false;
+      menuPanel.className = "";
+    }
+    var t = e.changedTouches[0];
+    dragging = true;
+    lastX = t.clientX;
+    lastY = t.clientY;
+  }, { passive: true });
+
+  canvas.addEventListener("touchmove", function (e) {
+    if (!dragging) return;
+    var t = e.changedTouches[0];
+    var dx = t.clientX - lastX;
+    var dy = t.clientY - lastY;
+    lastX = t.clientX;
+    lastY = t.clientY;
+    if (cfg.camera === "passenger") {
+      passengerLookYaw = Math.max(-0.78, Math.min(0.72, passengerLookYaw - dx * 0.0038));
+      passengerLookPitch = Math.max(-0.22, Math.min(0.35, passengerLookPitch - dy * 0.0032));
+    }
+  }, { passive: true });
+  canvas.addEventListener("touchend", function () { dragging = false; }, { passive: true });
+
+  // Draw Passenger Window Frame & Raindrop Streaks on 2D Overlay
+  function renderWindowOverlay(dt) {
+    var w = window.innerWidth;
+    var h = window.innerHeight;
+    ovCtx.clearRect(0, 0, w, h);
+
+    var isInternal = cfg.camera === "passenger" || cfg.camera === "driver";
+    if (!isInternal) return;
+
+    // Subtle car window pillar/frame vignette in Passenger (Back Seat) mode
+    if (cfg.camera === "passenger") {
+      // Bottom door sill
+      var sillH = Math.max(46, h * 0.10);
+      var sillGrad = ovCtx.createLinearGradient(0, h - sillH, 0, h);
+      sillGrad.addColorStop(0, "rgba(10,12,18,0)");
+      sillGrad.addColorStop(0.42, "rgba(10,12,18,0.72)");
+      sillGrad.addColorStop(1, "rgba(8,10,15,0.94)");
+      ovCtx.fillStyle = sillGrad;
+      ovCtx.fillRect(0, h - sillH, w, sillH);
+
+      // Subtle curved B-pillar / C-pillar framing on far left & top
+      ovCtx.fillStyle = "rgba(8,10,16,0.52)";
+      ovCtx.beginPath();
+      ovCtx.moveTo(0, 0);
+      ovCtx.lineTo(w * 0.14, 0);
+      ovCtx.quadraticCurveTo(w * 0.06, h * 0.5, w * 0.10, h);
+      ovCtx.lineTo(0, h);
+      ovCtx.closePath();
+      ovCtx.fill();
+
+      // Soft roof headliner edge at very top
+      var topGrad = ovCtx.createLinearGradient(0, 0, 0, h * 0.09);
+      topGrad.addColorStop(0, "rgba(8,10,16,0.68)");
+      topGrad.addColorStop(1, "rgba(8,10,16,0)");
+      ovCtx.fillStyle = topGrad;
+      ovCtx.fillRect(0, 0, w, h * 0.09);
+    }
+
+    // Raindrops gliding diagonally across window when raining
+    if (cfg.weather === "rain") {
+      ovCtx.strokeStyle = "rgba(210, 232, 255, 0.36)";
+      ovCtx.fillStyle = "rgba(225, 240, 255, 0.45)";
+      var driftX = cfg.camera === "passenger" ? -0.22 : 0.03;
+      for (var i = 0; i < windowDrops.length; i++) {
+        var d = windowDrops[i];
+        d.y += d.speed * dt;
+        d.x += driftX * d.speed * dt;
+        if (d.y > 1.05 || d.x < -0.05) {
+          d.y = -0.04;
+          d.x = Math.random() * 1.15;
+        }
+        var px = d.x * w;
+        var py = d.y * h;
+        ovCtx.lineWidth = d.r * 0.7;
+        ovCtx.beginPath();
+        ovCtx.moveTo(px, py);
+        ovCtx.lineTo(px - driftX * d.len * 1.8, py - d.len);
+        ovCtx.stroke();
+
+        ovCtx.beginPath();
+        ovCtx.arc(px, py, d.r, 0, Math.PI * 2);
+        ovCtx.fill();
+      }
+    }
+  }
+
+  bridge.onState(function (s) {
+    accentColor = s.accentColorHex || "#7C5CFF";
+    syncUi();
+    renderer.setPixelRatio(bridge.getPixelRatio());
+    resizeOverlay();
+  });
+
+  window.addEventListener("resize", function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(bridge.getPixelRatio());
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    resizeOverlay();
+  });
+
+  syncUi();
+  applyAtmosphere();
+
+  // Main FPS-capped Loop
+  var totalTime = 0;
+  bridge.createLoop(function (dt) {
+    totalTime += dt;
+    var speed = SPEEDS[cfg.speed] || 30;
+    var stepZ = speed * dt;
+    travelDist += stepZ;
+
+    // Recycle highway segments with ZERO allocations
+    for (var i = 0; i < SEG_COUNT; i++) {
+      var seg = segments[i];
+      seg.position.z += stepZ;
+      if (seg.position.z > 30) {
+        seg.position.z -= SEG_COUNT * SEG_LEN;
+      }
+    }
+
+    // Gentle lane autopilot vs manual steering
+    var isManualDriver = cfg.camera === "driver" && cfg.driverPilot === "manual";
+    if (isManualDriver) {
+      if (steerLeft) targetLaneX = Math.max(-2.6, targetLaneX - dt * 5.2);
+      if (steerRight) targetLaneX = Math.min(2.6, targetLaneX + dt * 5.2);
+    } else {
+      // Smooth autopilot cruising gently within the right lane
+      targetLaneX = 1.9 + Math.sin(totalTime * 0.35) * 0.32;
+    }
+    var prevLane = carLaneX;
+    carLaneX += (targetLaneX - carLaneX) * Math.min(1, dt * 5.5);
+    var steerDelta = (carLaneX - prevLane) / Math.max(dt, 0.016);
+
+    // Subtle suspension bounce
+    var roadBounce = Math.sin(totalTime * (speed * 0.42)) * 0.022;
+    carGroup.position.set(carLaneX, roadBounce, 0);
+    carGroup.rotation.z = -steerDelta * 0.018;
+    wheelRing.rotation.z = -steerDelta * 0.22;
+
+    // Camera positioning
+    camera.rotation.order = "YXZ";
+    if (cfg.camera === "third") {
+      camera.position.set(carLaneX * 0.85, 2.55 + roadBounce * 0.5, 6.2);
+      camera.rotation.set(-0.14, 0, 0);
+    } else if (cfg.camera === "driver") {
+      camera.position.set(carLaneX - 0.34, 1.32 + roadBounce, 0.08);
+      camera.rotation.set(-0.04, -steerDelta * 0.012, 0);
+    } else {
+      // Passenger (Back Seat): seated slightly right-rear gazing diagonally out the right side window
+      camera.position.set(carLaneX + 0.42, 1.26 + roadBounce * 1.15, 0.72);
+      var baseSideYaw = -1.08; // Diagonal out the passenger window toward passing trees, lamps & horizon
+      var gentleDrift = Math.sin(totalTime * 0.22) * 0.04;
+      camera.rotation.set(
+        0.04 + passengerLookPitch,
+        baseSideYaw + passengerLookYaw + gentleDrift,
+        0
+      );
+    }
+
+    skyMesh.position.copy(camera.position);
+
+    // Recycle 3D rain particles
+    if (rainPoints.visible) {
+      var rp = rainGeo.attributes.position;
+      for (var r = 0; r < rainCount; r++) {
+        var ry = rp.getY(r) - dt * 13.5;
+        var rz = rp.getZ(r) + stepZ * 0.9;
+        if (ry < 0 || rz > 10) {
+          ry = 11 + Math.random() * 5;
+          rz = -Math.random() * 44;
+          rp.setX(r, carLaneX + (Math.random() - 0.5) * 26);
+        }
+        rp.setY(r, ry);
+        rp.setZ(r, rz);
+      }
+      rp.needsUpdate = true;
+    }
+
+    renderer.render(scene, camera);
+    renderWindowOverlay(dt);
+  });
+
+  bridge.registerDispose(function () {
+    bridge.disposeThree(renderer, scene);
+  });
+})();
+</script>
+</body>
+</html>

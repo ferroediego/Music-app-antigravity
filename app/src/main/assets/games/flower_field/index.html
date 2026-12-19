@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
+<title>Campo de Flores · Pulse Music</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0f141e; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; touch-action: none; }
+  #scene-canvas { display: block; width: 100%; height: 100%; }
+
+  /* Virtual Joystick */
+  #joy-zone {
+    position: fixed; left: 22px; bottom: max(26px, env(safe-area-inset-bottom));
+    width: 112px; height: 112px; border-radius: 50%;
+    background: rgba(255,255,255,0.12); border: 1.5px solid rgba(255,255,255,0.28);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 20; transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  #joy-zone.hidden { opacity: 0; pointer-events: none; transform: scale(0.86); }
+  #joy-knob {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(255,255,255,0.52); box-shadow: 0 4px 12px rgba(0,0,0,0.28);
+    transform: translate3d(0,0,0); pointer-events: none;
+  }
+
+  /* Bottom-right Action Controls */
+  #controls-bar {
+    position: fixed; right: 16px; bottom: max(28px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+    z-index: 25; transition: opacity 0.3s ease;
+  }
+  .pill-btn {
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(16, 19, 28, 0.68); color: #F4F6FB;
+    padding: 10px 15px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.3); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .pill-btn:active { transform: scale(0.95); }
+  .pill-btn.primary { border-color: transparent; }
+
+  /* Collapsible Settings Menu Drawer */
+  #menu-panel {
+    position: fixed; right: 14px; left: 14px; bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
+    max-width: 390px; margin-left: auto;
+    background: rgba(15, 18, 28, 0.84); color: #F3F5FA;
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; padding: 14px 16px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.42);
+    z-index: 30; display: none; flex-direction: column; gap: 12px;
+  }
+  #menu-panel.open { display: flex; }
+  .sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; opacity: 0.72; margin-bottom: 6px; font-weight: 700; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,0.10); color: #E8ECF6; border: 1px solid rgba(255,255,255,0.12);
+    cursor: pointer;
+  }
+  .chip.active { color: #FFFFFF; border-color: transparent; }
+
+  /* Stand-up subtle pill when sitting */
+  #stand-pill {
+    position: fixed; left: 50%; bottom: max(28px, env(safe-area-inset-bottom));
+    transform: translateX(-50%); z-index: 26;
+    opacity: 0; pointer-events: none; transition: opacity 0.35s ease;
+  }
+  #stand-pill.visible { opacity: 1; pointer-events: auto; }
+
+  #hint-toast {
+    position: fixed; left: 50%; top: max(64px, calc(env(safe-area-inset-top) + 52px));
+    transform: translateX(-50%); background: rgba(15,18,28,0.68); color: #fff;
+    padding: 6px 14px; border-radius: 999px; font-size: 11.5px; pointer-events: none;
+    z-index: 22; opacity: 0; transition: opacity 0.4s ease; white-space: nowrap;
+  }
+  #hint-toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="scene-canvas"></canvas>
+
+<div id="joy-zone"><div id="joy-knob"></div></div>
+
+<div id="menu-panel">
+  <div>
+    <div class="sec-title">Horário</div>
+    <div class="chip-row" id="time-chips">
+      <button class="chip" data-val="morning">Manhã</button>
+      <button class="chip active" data-val="afternoon">Tarde</button>
+      <button class="chip" data-val="sunset">Pôr do Sol</button>
+      <button class="chip" data-val="night">Noite Estrelada</button>
+    </div>
+  </div>
+  <div>
+    <div class="sec-title">Clima</div>
+    <div class="chip-row" id="weather-chips">
+      <button class="chip active" data-val="clear">Limpo</button>
+      <button class="chip" data-val="cloudy">Nublado</button>
+      <button class="chip" data-val="rain">Chuva Suave</button>
+      <button class="chip" data-val="fog">Neblina</button>
+    </div>
+  </div>
+  <div>
+    <div class="sec-title">Estilo do Céu</div>
+    <div class="chip-row" id="sky-chips">
+      <button class="chip active" data-val="realistic">Realista Suave</button>
+      <button class="chip" data-val="pastel">Pastel / Aquarela</button>
+      <button class="chip" data-val="aurora">Estrelado / Aurora</button>
+    </div>
+  </div>
+</div>
+
+<div id="controls-bar">
+  <button class="pill-btn primary" id="sit-btn">✿ Sentar e Apreciar</button>
+  <button class="pill-btn" id="menu-btn">☰ Menu</button>
+</div>
+
+<button class="pill-btn" id="stand-pill">↑ Levantar</button>
+<div id="hint-toast">Toque na tela para mostrar ou ocultar controles</div>
+
+<script src="../lib/three.min.js"></script>
+<script src="../lib/music-hud.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var bridge = window.PulseBridge;
+  var initialState = bridge.getState();
+  var isBalanced = initialState.graphicsQuality === "BALANCED";
+  var accentColor = initialState.accentColorHex || "#7C5CFF";
+
+  // State
+  var settings = {
+    time: "afternoon",
+    weather: "clear",
+    skyStyle: "realistic"
+  };
+
+  // Auto-seed mood atmosphere gently
+  if (initialState.currentMood === "NOSTALGICO") {
+    settings.time = "sunset";
+  } else if (initialState.currentMood === "TRISTE") {
+    settings.time = "night";
+    settings.weather = "rain";
+    settings.skyStyle = "aurora";
+  } else if (initialState.currentMood === "RELAXADO") {
+    settings.time = "sunset";
+    settings.skyStyle = "pastel";
+  }
+
+  var sitting = false;
+  var sitUiVisible = true;
+  var menuOpen = false;
+  var playerX = 0, playerZ = 4;
+  var yaw = 0, pitch = 0.04;
+  var eyeHeight = 1.72;
+  var walkBob = 0;
+
+  // Renderer (shadowMap strictly disabled for Snapdragon 680 fluidity)
+  var canvas = document.getElementById("scene-canvas");
+  var renderer = new THREE.WebGLRenderer({
+    canvas: canvas,
+    antialias: isBalanced,
+    powerPreference: "low-power",
+    alpha: false
+  });
+  renderer.shadowMap.enabled = false;
+  renderer.setPixelRatio(bridge.getPixelRatio());
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+  var scene = new THREE.Scene();
+  var fog = new THREE.FogExp2(0x9ec5e6, 0.011);
+  scene.fog = fog;
+
+  var camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 180);
+
+  // Lights
+  var hemiLight = new THREE.HemisphereLight(0xcbe8ff, 0x4c7c48, 0.95);
+  scene.add(hemiLight);
+  var sunLight = new THREE.DirectionalLight(0xfff4d6, 0.85);
+  sunLight.position.set(28, 36, -24);
+  scene.add(sunLight);
+
+  // Terrain height function (smooth rolling hills)
+  function terrainHeight(x, z) {
+    return (
+      Math.sin(x * 0.068) * 1.15 +
+      Math.cos(z * 0.075) * 1.05 +
+      Math.sin((x + z) * 0.038) * 0.65
+    );
+  }
+
+  // Procedural grass CanvasTexture (zero external images)
+  function makeGrassTexture() {
+    var c = document.createElement("canvas");
+    c.width = 128; c.height = 128;
+    var ctx = c.getContext("2d");
+    ctx.fillStyle = "#5d9c54";
+    ctx.fillRect(0, 0, 128, 128);
+    for (var i = 0; i < 420; i++) {
+      var x = Math.random() * 128;
+      var y = Math.random() * 128;
+      ctx.fillStyle = i % 2 === 0 ? "rgba(145,205,112,0.22)" : "rgba(56,105,52,0.22)";
+      ctx.fillRect(x, y, 3, 7);
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(16, 16);
+    return tex;
+  }
+
+  var terrainGeo = new THREE.PlaneGeometry(140, 140, 40, 40);
+  terrainGeo.rotateX(-Math.PI / 2);
+  var posAttr = terrainGeo.attributes.position;
+  for (var vi = 0; vi < posAttr.count; vi++) {
+    var vx = posAttr.getX(vi);
+    var vz = posAttr.getZ(vi);
+    posAttr.setY(vi, terrainHeight(vx, vz));
+  }
+  terrainGeo.computeVertexNormals();
+  var terrainMat = new THREE.MeshLambertMaterial({ map: makeGrassTexture(), color: 0x8cc87c });
+  var terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+  scene.add(terrainMesh);
+
+  // Sky Dome (procedural gradient CanvasTexture)
+  var skyCanvas = document.createElement("canvas");
+  skyCanvas.width = 128; skyCanvas.height = 256;
+  var skyCtx = skyCanvas.getContext("2d");
+  var skyTex = new THREE.CanvasTexture(skyCanvas);
+  var skyMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(125, 20, 14),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
+  );
+  scene.add(skyMesh);
+
+  // Stars Points
+  var starCount = isBalanced ? 320 : 180;
+  var starPos = new Float32Array(starCount * 3);
+  for (var si = 0; si < starCount; si++) {
+    var theta = Math.random() * Math.PI * 2;
+    var phi = Math.random() * Math.PI * 0.44;
+    var r = 105;
+    starPos[si * 3] = r * Math.sin(phi) * Math.cos(theta);
+    starPos[si * 3 + 1] = r * Math.cos(phi) + 8;
+    starPos[si * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  var starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+  var starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, transparent: true, opacity: 0.0, fog: false });
+  var starPoints = new THREE.Points(starGeo, starMat);
+  scene.add(starPoints);
+
+  // Aurora Ribbon (for Estrelado / Aurora sky style)
+  var auroraGeo = new THREE.PlaneGeometry(140, 26, 28, 2);
+  var auroraCanvas = document.createElement("canvas");
+  auroraCanvas.width = 256; auroraCanvas.height = 64;
+  var aCtx = auroraCanvas.getContext("2d");
+  var aGrad = aCtx.createLinearGradient(0, 0, 0, 64);
+  aGrad.addColorStop(0, "rgba(80,255,190,0)");
+  aGrad.addColorStop(0.42, "rgba(70,245,185,0.68)");
+  aGrad.addColorStop(0.72, "rgba(138,110,255,0.45)");
+  aGrad.addColorStop(1, "rgba(138,110,255,0)");
+  aCtx.fillStyle = aGrad;
+  aCtx.fillRect(0, 0, 256, 64);
+  var auroraMat = new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(auroraCanvas),
+    transparent: true, opacity: 0.0, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+  });
+  var auroraMesh = new THREE.Mesh(auroraGeo, auroraMat);
+  auroraMesh.position.set(0, 44, -68);
+  auroraMesh.rotation.x = 0.25;
+  scene.add(auroraMesh);
+  var auroraBaseY = new Float32Array(auroraGeo.attributes.position.count);
+  for (var ai = 0; ai < auroraBaseY.length; ai++) {
+    auroraBaseY[ai] = auroraGeo.attributes.position.getY(ai);
+  }
+
+  // Stylized Clouds
+  var cloudGroup = new THREE.Group();
+  var cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, fog: true });
+  var cloudGeo = new THREE.DodecahedronGeometry(3.8, 0);
+  var clouds = [];
+  var cloudCount = isBalanced ? 14 : 9;
+  for (var ci = 0; ci < cloudCount; ci++) {
+    var cg = new THREE.Group();
+    for (var puff = 0; puff < 3; puff++) {
+      var m = new THREE.Mesh(cloudGeo, cloudMat);
+      m.position.set((puff - 1) * 3.1, (puff === 1 ? 0.9 : 0), (Math.random() - 0.5) * 1.6);
+      var sc = puff === 1 ? 1.18 : 0.82;
+      m.scale.set(sc * 1.3, sc * 0.65, sc);
+      cg.add(m);
+    }
+    cg.position.set((Math.random() - 0.5) * 120, 22 + Math.random() * 14, (Math.random() - 0.5) * 120);
+    cloudGroup.add(cg);
+    clouds.push({ group: cg, speed: 0.45 + Math.random() * 0.55 });
+  }
+  scene.add(cloudGroup);
+
+  // Horizon Low-Poly Trees & Bushes (InstancedMesh for tiny draw-call count)
+  var treeCount = isBalanced ? 44 : 26;
+  var trunkGeo = new THREE.CylinderGeometry(0.22, 0.36, 2.4, 5);
+  var trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4b35 });
+  var crownGeo = new THREE.ConeGeometry(1.75, 4.2, 6);
+  var crownMat = new THREE.MeshLambertMaterial({ color: 0x3b7a47 });
+  var trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  var crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
+  var dummy = new THREE.Object3D();
+
+  for (var ti = 0; ti < treeCount; ti++) {
+    var ang = (ti / treeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+    var dist = 30 + Math.random() * 24;
+    var tx = Math.cos(ang) * dist;
+    var tz = Math.sin(ang) * dist;
+    var ty = terrainHeight(tx, tz);
+    var scale = 0.85 + Math.random() * 0.85;
+
+    dummy.position.set(tx, ty + 1.1 * scale, tz);
+    dummy.rotation.set(0, Math.random() * Math.PI, 0);
+    dummy.scale.set(scale, scale, scale);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(ti, dummy.matrix);
+
+    dummy.position.set(tx, ty + 3.6 * scale, tz);
+    dummy.updateMatrix();
+    crownInst.setMatrixAt(ti, dummy.matrix);
+  }
+  trunkInst.instanceMatrix.needsUpdate = true;
+  crownInst.instanceMatrix.needsUpdate = true;
+  scene.add(trunkInst);
+  scene.add(crownInst);
+
+  // InstancedMesh Flowers (~240 LIGHT, ~500 BALANCED) swaying softly in the wind
+  var flowerCount = isBalanced ? 500 : 240;
+  var stemGeo = new THREE.CylinderGeometry(0.025, 0.032, 0.55, 4);
+  stemGeo.translate(0, 0.275, 0);
+  var stemMat = new THREE.MeshLambertMaterial({ color: 0x4ca650 });
+
+  var petalGeo = new THREE.DodecahedronGeometry(0.145, 0);
+  petalGeo.scale(1.25, 0.55, 1.25);
+  var petalMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+
+  var stemInst = new THREE.InstancedMesh(stemGeo, stemMat, flowerCount);
+  var petalInst = new THREE.InstancedMesh(petalGeo, petalMat, flowerCount);
+
+  var flowerPalette = [0xff8fb1, 0xffdf73, 0xb89cff, 0x8fd8ff, 0xfff8e7, 0xffa675];
+  var flowers = [];
+  var tmpColor = new THREE.Color();
+
+  for (var fi = 0; fi < flowerCount; fi++) {
+    var rad = Math.sqrt(Math.random()) * 27.5;
+    var fa = Math.random() * Math.PI * 2;
+    var fx = Math.cos(fa) * rad;
+    var fz = Math.sin(fa) * rad;
+    var fy = terrainHeight(fx, fz) - 0.04;
+    var fScale = 0.72 + Math.random() * 0.78;
+    var phase = Math.random() * Math.PI * 2;
+    flowers.push({ x: fx, y: fy, z: fz, scale: fScale, phase: phase });
+
+    tmpColor.setHex(flowerPalette[fi % flowerPalette.length]);
+    petalInst.setColorAt(fi, tmpColor);
+
+    dummy.position.set(fx, fy, fz);
+    dummy.rotation.set(0, phase, 0);
+    dummy.scale.set(fScale, fScale, fScale);
+    dummy.updateMatrix();
+    stemInst.setMatrixAt(fi, dummy.matrix);
+
+    dummy.position.set(fx, fy + 0.56 * fScale, fz);
+    dummy.updateMatrix();
+    petalInst.setMatrixAt(fi, dummy.matrix);
+  }
+  stemInst.instanceMatrix.needsUpdate = true;
+  petalInst.instanceMatrix.needsUpdate = true;
+  if (petalInst.instanceColor) petalInst.instanceColor.needsUpdate = true;
+  scene.add(stemInst);
+  scene.add(petalInst);
+
+  // Soft Rain Particle Curtain (recycled around player)
+  var rainCount = isBalanced ? 420 : 240;
+  var rainPositions = new Float32Array(rainCount * 3);
+  for (var ri = 0; ri < rainCount; ri++) {
+    rainPositions[ri * 3] = (Math.random() - 0.5) * 34;
+    rainPositions[ri * 3 + 1] = Math.random() * 18;
+    rainPositions[ri * 3 + 2] = (Math.random() - 0.5) * 34;
+  }
+  var rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPositions, 3));
+  var rainMat = new THREE.PointsMaterial({ color: 0xcbe4ff, size: 0.14, transparent: true, opacity: 0.65 });
+  var rainPoints = new THREE.Points(rainGeo, rainMat);
+  rainPoints.visible = false;
+  scene.add(rainPoints);
+
+  // Atmosphere & Sky Palette Application
+  var TIME_PRESETS = {
+    morning:   { top: "#5ca9e6", mid: "#a7daf5", bot: "#fdecc8", fog: 0xc5e3f2, hemiSky: 0xdff2ff, hemiGnd: 0x5c9152, sun: 0xfff5db, sunInt: 0.92, grass: 0x8bd17a },
+    afternoon: { top: "#3d85d6", mid: "#85c2f2", bot: "#dceeff", fog: 0xaad0ef, hemiSky: 0xd4edff, hemiGnd: 0x4f874a, sun: 0xfff7e4, sunInt: 1.00, grass: 0x84c975 },
+    sunset:    { top: "#3b2c66", mid: "#c75d7c", bot: "#ffb677", fog: 0xd48d7e, hemiSky: 0xffc69e, hemiGnd: 0x4e4347, sun: 0xff9f5c, sunInt: 0.85, grass: 0x8f9c63 },
+    night:     { top: "#070b1a", mid: "#131e3d", bot: "#24345c", fog: 0x162240, hemiSky: 0x627db8, hemiGnd: 0x1c2b29, sun: 0x9cb8ff, sunInt: 0.35, grass: 0x3b6352 }
+  };
+
+  function applyAtmosphere() {
+    var p = TIME_PRESETS[settings.time] || TIME_PRESETS.afternoon;
+    var top = p.top, mid = p.mid, bot = p.bot;
+    var fogHex = p.fog;
+
+    if (settings.skyStyle === "pastel") {
+      if (settings.time === "night") {
+        top = "#1f1d45"; mid = "#4b3b75"; bot = "#89699e"; fogHex = 0x524478;
+      } else {
+        top = "#8ec5fc"; mid = "#e0c3fc"; bot = "#ffd6e8"; fogHex = 0xe4cdec;
+      }
+    } else if (settings.skyStyle === "aurora") {
+      top = "#060b19"; mid = "#0e223d"; bot = "#1a3c54"; fogHex = 0x12263b;
+    }
+
+    if (settings.weather === "cloudy" || settings.weather === "rain") {
+      fogHex = settings.time === "night" || settings.skyStyle === "aurora" ? 0x162033 : 0x8f9fb0;
+    }
+
+    var grad = skyCtx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, top);
+    grad.addColorStop(0.52, mid);
+    grad.addColorStop(1.0, bot);
+    skyCtx.fillStyle = grad;
+    skyCtx.fillRect(0, 0, 128, 256);
+    skyTex.needsUpdate = true;
+
+    fog.color.setHex(fogHex);
+    fog.density = settings.weather === "fog" ? 0.032 : (settings.weather === "rain" ? 0.020 : 0.011);
+
+    hemiLight.color.setHex(p.hemiSky);
+    hemiLight.groundColor.setHex(p.hemiGnd);
+    sunLight.color.setHex(p.sun);
+    sunLight.intensity = settings.weather === "cloudy" || settings.weather === "rain" ? p.sunInt * 0.55 : p.sunInt;
+    terrainMat.color.setHex(p.grass);
+
+    var showStars = settings.time === "night" || settings.skyStyle === "aurora";
+    starMat.opacity = showStars ? (settings.weather === "cloudy" ? 0.25 : 0.92) : 0.0;
+    auroraMat.opacity = settings.skyStyle === "aurora" ? 0.68 : 0.0;
+
+    cloudMat.opacity = settings.weather === "cloudy" || settings.weather === "rain" ? 0.96 : 0.78;
+    cloudMat.color.setHex(
+      settings.time === "sunset" ? 0xffcfb3 :
+      (settings.time === "night" || settings.skyStyle === "aurora" ? 0x3b4d70 :
+      (settings.weather === "cloudy" || settings.weather === "rain" ? 0xb8c4d0 : 0xffffff))
+    );
+    rainPoints.visible = settings.weather === "rain";
+  }
+
+  // UI Wiring
+  var joyZone = document.getElementById("joy-zone");
+  var joyKnob = document.getElementById("joy-knob");
+  var menuPanel = document.getElementById("menu-panel");
+  var menuBtn = document.getElementById("menu-btn");
+  var sitBtn = document.getElementById("sit-btn");
+  var controlsBar = document.getElementById("controls-bar");
+  var standPill = document.getElementById("stand-pill");
+  var hintToast = document.getElementById("hint-toast");
+
+  function syncChipHighlight() {
+    var sets = [
+      ["time-chips", settings.time],
+      ["weather-chips", settings.weather],
+      ["sky-chips", settings.skyStyle]
+    ];
+    for (var s = 0; s < sets.length; s++) {
+      var container = document.getElementById(sets[s][0]);
+      var chips = container.querySelectorAll(".chip");
+      for (var i = 0; i < chips.length; i++) {
+        var active = chips[i].getAttribute("data-val") === sets[s][1];
+        chips[i].className = active ? "chip active" : "chip";
+        chips[i].style.background = active ? accentColor : "rgba(255,255,255,0.10)";
+      }
+    }
+    sitBtn.style.background = accentColor;
+    standPill.style.background = accentColor;
+  }
+
+  function bindChipGroup(id, key) {
+    document.getElementById(id).addEventListener("click", function (e) {
+      var btn = e.target.closest(".chip");
+      if (!btn) return;
+      settings[key] = btn.getAttribute("data-val");
+      syncChipHighlight();
+      applyAtmosphere();
+    });
+  }
+  bindChipGroup("time-chips", "time");
+  bindChipGroup("weather-chips", "weather");
+  bindChipGroup("sky-chips", "skyStyle");
+
+  menuBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    menuOpen = !menuOpen;
+    menuPanel.className = menuOpen ? "open" : "";
+  });
+
+  function showToast(msg) {
+    hintToast.textContent = msg;
+    hintToast.className = "show";
+    setTimeout(function () { hintToast.className = ""; }, 2300);
+  }
+
+  function enterSitMode() {
+    sitting = true;
+    menuOpen = false;
+    menuPanel.className = "";
+    joyZone.className = "hidden";
+    controlsBar.style.display = "none";
+    sitUiVisible = false;
+    standPill.className = "pill-btn";
+    bridge.setHudHidden(true);
+    showToast("Modo Apreciar · Toque na tela para exibir controles");
+  }
+
+  function exitSitMode() {
+    sitting = false;
+    joyZone.className = "";
+    controlsBar.style.display = "flex";
+    standPill.className = "pill-btn";
+    bridge.setHudHidden(false);
+  }
+
+  sitBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    enterSitMode();
+  });
+
+  standPill.addEventListener("click", function (e) {
+    e.stopPropagation();
+    exitSitMode();
+  });
+
+  // Virtual Joystick (left thumb)
+  var joyActive = false, joyTouchId = null;
+  var joyVecX = 0, joyVecY = 0;
+
+  function updateJoy(clientX, clientY) {
+    var rect = joyZone.getBoundingClientRect();
+    var cx = rect.left + rect.width / 2;
+    var cy = rect.top + rect.height / 2;
+    var dx = clientX - cx;
+    var dy = clientY - cy;
+    var maxR = rect.width * 0.36;
+    var dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    joyVecX = dx / maxR;
+    joyVecY = dy / maxR;
+    joyKnob.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0)";
+  }
+
+  joyZone.addEventListener("touchstart", function (e) {
+    if (sitting) return;
+    e.stopPropagation();
+    var t = e.changedTouches[0];
+    joyActive = true;
+    joyTouchId = t.identifier;
+    updateJoy(t.clientX, t.clientY);
+  }, { passive: true });
+
+  joyZone.addEventListener("touchmove", function (e) {
+    if (!joyActive) return;
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === joyTouchId) {
+        updateJoy(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+      }
+    }
+  }, { passive: true });
+
+  function resetJoy() {
+    joyActive = false; joyTouchId = null;
+    joyVecX = 0; joyVecY = 0;
+    joyKnob.style.transform = "translate3d(0,0,0)";
+  }
+  joyZone.addEventListener("touchend", resetJoy, { passive: true });
+  joyZone.addEventListener("touchcancel", resetJoy, { passive: true });
+
+  // Look-around drag on canvas + tap-to-reveal while sitting
+  var lookTouchId = null, lastLookX = 0, lastLookY = 0, lookMoved = false;
+
+  canvas.addEventListener("touchstart", function (e) {
+    if (menuOpen) {
+      menuOpen = false;
+      menuPanel.className = "";
+    }
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i];
+      if (lookTouchId === null && t.identifier !== joyTouchId) {
+        lookTouchId = t.identifier;
+        lastLookX = t.clientX;
+        lastLookY = t.clientY;
+        lookMoved = false;
+      }
+    }
+  }, { passive: true });
+
+  canvas.addEventListener("touchmove", function (e) {
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i];
+      if (t.identifier === lookTouchId) {
+        var dx = t.clientX - lastLookX;
+        var dy = t.clientY - lastLookY;
+        if (Math.hypot(dx, dy) > 4) lookMoved = true;
+        yaw -= dx * 0.0046;
+        pitch = Math.max(-0.42, Math.min(0.68, pitch - dy * 0.0038));
+        lastLookX = t.clientX;
+        lastLookY = t.clientY;
+      }
+    }
+  }, { passive: true });
+
+  canvas.addEventListener("touchend", function (e) {
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === lookTouchId) {
+        if (!lookMoved && sitting) {
+          sitUiVisible = !sitUiVisible;
+          standPill.className = sitUiVisible ? "pill-btn visible" : "pill-btn";
+          bridge.setHudHidden(!sitUiVisible);
+        }
+        lookTouchId = null;
+      }
+    }
+  }, { passive: true });
+
+  // Live theme & accent sync
+  bridge.onState(function (s) {
+    accentColor = s.accentColorHex || "#7C5CFF";
+    syncChipHighlight();
+    renderer.setPixelRatio(bridge.getPixelRatio());
+  });
+
+  window.addEventListener("resize", function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(bridge.getPixelRatio());
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+  });
+
+  syncChipHighlight();
+  applyAtmosphere();
+
+  // Main FPS-capped Animation Loop
+  var elapsedTotal = 0;
+  var flowerUpdateStep = 0;
+
+  bridge.createLoop(function (dt) {
+    elapsedTotal += dt;
+
+    // Movement when standing
+    var targetEye = sitting ? 0.60 : 1.72;
+    eyeHeight += (targetEye - eyeHeight) * Math.min(1, dt * 4.5);
+
+    if (!sitting && (Math.abs(joyVecX) > 0.04 || Math.abs(joyVecY) > 0.04)) {
+      var speed = 4.6;
+      var sinY = Math.sin(yaw);
+      var cosY = Math.cos(yaw);
+      var forwardX = -sinY;
+      var forwardZ = -cosY;
+      var rightX = cosY;
+      var rightZ = -sinY;
+
+      playerX += (rightX * joyVecX - forwardX * joyVecY) * speed * dt;
+      playerZ += (rightZ * joyVecX - forwardZ * joyVecY) * speed * dt;
+
+      // Soft circular meadow boundary (keep inside scenic area)
+      var d = Math.hypot(playerX, playerZ);
+      if (d > 23.5) {
+        playerX = (playerX / d) * 23.5;
+        playerZ = (playerZ / d) * 23.5;
+      }
+      walkBob += dt * 7.5;
+    }
+
+    var groundY = terrainHeight(playerX, playerZ);
+    var breathe = sitting
+      ? Math.sin(elapsedTotal * 0.9) * 0.045
+      : Math.sin(walkBob) * (Math.hypot(joyVecX, joyVecY) * 0.055);
+
+    camera.position.set(playerX, groundY + eyeHeight + breathe, playerZ);
+    var sitSwayYaw = sitting ? Math.sin(elapsedTotal * 0.25) * 0.04 : 0;
+    var sitSwayPitch = sitting ? Math.sin(elapsedTotal * 0.4) * 0.025 + 0.08 : 0;
+    camera.rotation.order = "YXZ";
+    camera.rotation.y = yaw + sitSwayYaw;
+    camera.rotation.x = Math.max(-0.45, Math.min(0.75, pitch + sitSwayPitch));
+
+    skyMesh.position.copy(camera.position);
+
+    // Gentle flower sway in batches (keeps CPU ultra low on Snapdragon 680)
+    flowerUpdateStep = (flowerUpdateStep + 1) % 2;
+    var windStrength = settings.weather === "rain" ? 0.22 : 0.12;
+    for (var fi = flowerUpdateStep; fi < flowerCount; fi += 2) {
+      var fl = flowers[fi];
+      var swayX = Math.sin(elapsedTotal * 1.65 + fl.phase) * windStrength;
+      var swayZ = Math.cos(elapsedTotal * 1.3 + fl.phase) * windStrength * 0.7;
+
+      dummy.position.set(fl.x, fl.y, fl.z);
+      dummy.rotation.set(swayX, fl.phase, swayZ);
+      dummy.scale.set(fl.scale, fl.scale, fl.scale);
+      dummy.updateMatrix();
+      stemInst.setMatrixAt(fi, dummy.matrix);
+
+      dummy.position.set(
+        fl.x + Math.sin(swayZ) * 0.42 * fl.scale,
+        fl.y + 0.54 * fl.scale,
+        fl.z + Math.sin(swayX) * 0.42 * fl.scale
+      );
+      dummy.updateMatrix();
+      petalInst.setMatrixAt(fi, dummy.matrix);
+    }
+    stemInst.instanceMatrix.needsUpdate = true;
+    petalInst.instanceMatrix.needsUpdate = true;
+
+    // Drift clouds
+    for (var ci = 0; ci < clouds.length; ci++) {
+      clouds[ci].group.position.x += clouds[ci].speed * dt;
+      if (clouds[ci].group.position.x > 66) clouds[ci].group.position.x = -66;
+    }
+
+    // Animate Aurora ribbon when active
+    if (auroraMat.opacity > 0.01) {
+      var ap = auroraGeo.attributes.position;
+      for (var ai = 0; ai < ap.count; ai++) {
+        var ax = ap.getX(ai);
+        ap.setY(ai, auroraBaseY[ai] + Math.sin(ax * 0.07 + elapsedTotal * 0.85) * 3.2);
+      }
+      ap.needsUpdate = true;
+    }
+
+    // Soft Rain particles recycled around player
+    if (rainPoints.visible) {
+      var rp = rainGeo.attributes.position;
+      for (var ri = 0; ri < rainCount; ri++) {
+        var ry = rp.getY(ri) - dt * 11.5;
+        if (ry < 0) {
+          ry = 16 + Math.random() * 4;
+          rp.setX(ri, playerX + (Math.random() - 0.5) * 32);
+          rp.setZ(ri, playerZ + (Math.random() - 0.5) * 32);
+        }
+        rp.setY(ri, ry);
+      }
+      rp.needsUpdate = true;
+    }
+
+    renderer.render(scene, camera);
+  });
+
+  bridge.registerDispose(function () {
+    bridge.disposeThree(renderer, scene);
+  });
+})();
+</script>
+</body>
+</html>

@@ -30,9 +30,15 @@ App pessoal nativo para Android desenvolvido em **Kotlin + Jetpack Compose + Mat
 - **Otimização para Tela de Bloqueio (Android 14 / One UI):** Notificação `VISIBILITY_PUBLIC` com ações `Favoritar`, `Aleatório` e `Trocar música`, `C.WAKE_MODE_LOCAL` + `WAKE_LOCK`, e `LockScreenPlayerActivity` opcional (ativada em Ajustes, sem desbloquear o aparelho).
 - **Seleção Múltipla em Lote:** Long-press ou botão Selecionar em Músicas, Pastas, Álbuns, Artistas, Playlists e Stats com ações em lote (`Playlist`, `Humor`, `Fila`, `Tocar`, `Favoritar`).
 
-### Fase 4 & Roadmap Futuro
-- **Fase 4 (Próxima Etapa):** Experiências / Jogos Offline via WebView com ciclo de vida otimizado de RAM (`flower_field`, `endless_road`, `flappy`, `zen_bubbles`).
-- **Ideias Planejadas (Fase 5 — 100% Offline):**
-  - **Backup & Restauração `.json`:** Exportar/importar playlists, favoritos, presets DSP, humores, timelines e histórico.
-  - **Playlists Inteligentes (Smart Rules):** Listas automáticas por critérios combinados (ex.: mais tocadas do mês + humor específico).
-  - **Visualizador de Áudio Reativo (Canvas 60 FPS):** Espectro/ondas minimalistas no Player com modo economia para Snapdragon 680.
+### Fase 4 (Completa — Experiências 3D & Mini-Jogos 100% Offline)
+- **Hub Nativo `Jogos` + Host `WebView` Otimizado (4 GB RAM):** Destaque **"Recomendados para hoje"** integrado ao humor atual, filtro pelos 6 humores, recordes persistidos em DataStore + `localStorage` (sem alterar Room v4), carregamento estritamente offline via `WebViewAssetLoader` (`blockNetworkLoads = true`), `FLAG_KEEP_SCREEN_ON` somente nos cenários 3D, pausa automática de `requestAnimationFrame` em background e limpeza completa de WebGL (`WEBGL_lose_context`) + `destroy()` ao sair.
+- **Ponte Bidirecional Android ↔ JS + Mini-HUD Flutuante (`music-hud.js`):** Controle de música (Anterior / Play-Pause / Próxima / Sair) sem interromper o `Media3`, respeitando `30/60 FPS`, qualidade `LIGHT`/`BALANCED` (`devicePixelRatio` máx `1.0`/`1.5`), tema e cor de destaque.
+- **2 Cenários 3D Low-Poly (Three.js r128, `shadowMap = false`):**
+  - **Campo de Flores (Modo Apreciar):** Flores em `InstancedMesh` (`~240`/`~500`), Horário (`Manhã`, `Tarde`, `Pôr do Sol`, `Noite Estrelada`), Clima (`Limpo`, `Nublado`, `Chuva Suave`, `Neblina`), Céu (`Realista Suave`, `Pastel / Aquarela`, `Estrelado / Aurora`), joystick virtual e modo **Sentar e Apreciar**.
+  - **Estrada Infinita (Modo Viagem):** Blocos reciclados com memória constante, Paisagem `Feliz` vs `Triste / Melancólico`, Clima (`Sol`, `Pôr do Sol`, `Noite`, `Chuva` com gotículas na janela), Velocidade de cruzeiro e 3 câmeras destacando **Passageiro (Banco de Trás)** em piloto automático.
+- **4 Mini-Jogos Casuais Canvas 2D:** **Flappy Minimalista** (*Hype/Feliz*), **Gotas Zen** (*Triste/Relaxado*), **Constelações** (*Nostálgico/Triste/Foco*) e **Órbita de Foco** (*Foco/Hype*, modos Desafio e Calmo).
+
+### Roadmap Futuro (Fase 5 — 100% Offline)
+- **Backup & Restauração `.json`:** Exportar/importar playlists, favoritos, presets DSP, humores, timelines e histórico.
+- **Playlists Inteligentes (Smart Rules):** Listas automáticas por critérios combinados (ex.: mais tocadas do mês + humor específico).
+- **Visualizador de Áudio Reativo (Canvas 60 FPS):** Espectro/ondas minimalistas no Player com modo economia para Snapdragon 680.

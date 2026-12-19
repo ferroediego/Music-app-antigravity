@@ -1,10 +1,13 @@
 package com.personal.musicapp.ui.navigation
 
+import android.content.Context
+import android.media.AudioManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,12 +43,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personal.musicapp.audio.ReverbLevel
+import com.personal.musicapp.data.model.EmotionalMapCalculator
+import com.personal.musicapp.data.model.GameExperience
+import com.personal.musicapp.data.model.MoodCategory
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.data.model.TrackSpeedAutomation
+import com.personal.musicapp.data.prefs.ThemeMode
 import com.personal.musicapp.ui.MainViewModel
 import com.personal.musicapp.ui.components.BatchAddToPlaylistDialog
 import com.personal.musicapp.ui.components.BatchMoodTagDialog
 import com.personal.musicapp.ui.components.FullTrackInfoDialog
+import com.personal.musicapp.ui.games.GameBridgeState
+import com.personal.musicapp.ui.games.GameWebViewHost
 import com.personal.musicapp.ui.games.GamesScreen
 import com.personal.musicapp.ui.lab.ExportPresetSeed
 import com.personal.musicapp.ui.lab.ExportTrackDialog
@@ -116,6 +126,29 @@ fun AppNavigation(
     var batchTracksForPlaylist by remember { mutableStateOf<List<Track>?>(null) }
     var batchTracksForMood by remember { mutableStateOf<List<Track>?>(null) }
 
+    // Phase 4 on-demand WebView experience state (destroyed immediately on close or leaving Games tab)
+    var activeGameExperience by remember { mutableStateOf<GameExperience?>(null) }
+
+    LaunchedEffect(currentTab) {
+        if (currentTab != AppDestination.GAMES && activeGameExperience != null) {
+            activeGameExperience = null
+        }
+    }
+
+    val currentUserMood: MoodCategory? = remember(
+        libraryState.moodCheckIns,
+        libraryState.trackMoods,
+        playbackState.currentTrack?.id
+    ) {
+        val latestCheckIn = libraryState.moodCheckIns.firstOrNull()
+        if (latestCheckIn != null) {
+            MoodCategory.entries.firstOrNull { it.label == latestCheckIn.label }
+                ?: EmotionalMapCalculator.nearestMoodCategory(latestCheckIn.valence, latestCheckIn.arousal)
+        } else {
+            playbackState.currentTrack?.id?.let { libraryState.trackMoods[it]?.firstOrNull() }
+        }
+    }
+
     // Handle external deep-links from Home Screen widgets or Lock Screen notification
     LaunchedEffect(pendingExternalDestination) {
         when (pendingExternalDestination) {
@@ -127,11 +160,13 @@ fun AppNavigation(
             }
             WidgetContracts.DEST_MOOD -> {
                 isPlayerExpanded = false
+                activeGameExperience = null
                 currentTab = AppDestination.MOOD
                 onConsumeExternalDestination()
             }
             WidgetContracts.DEST_LAB -> {
                 isPlayerExpanded = false
+                activeGameExperience = null
                 currentTab = AppDestination.LAB
                 onConsumeExternalDestination()
             }
@@ -325,7 +360,15 @@ fun AppNavigation(
                 )
 
                 AppDestination.GAMES -> GamesScreen(
+                    currentMood = currentUserMood,
                     targetFps = preferences.gameTargetFps,
+                    qualityMode = preferences.gameQualityMode,
+                    highScores = preferences.gameHighScores,
+                    onLaunchExperience = { exp -> activeGameExperience = exp },
+                    onOpenPerformanceSettings = {
+                        activeGameExperience = null
+                        currentTab = AppDestination.SETTINGS
+                    },
                     modifier = contentModifier
                 )
 
@@ -359,6 +402,55 @@ fun AppNavigation(
                     modifier = contentModifier
                 )
             }
+        }
+
+        // Full-screen on-demand WebView Host (destroyed immediately on close or leaving Games tab)
+        val runningGame = activeGameExperience
+        if (runningGame != null) {
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (preferences.themeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK, ThemeMode.AMOLED -> true
+                ThemeMode.SYSTEM -> systemDark
+            }
+            val effectiveAccentArgb = if (preferences.useDynamicAlbumColors && extractedPalette != null) {
+                extractedPalette!!.accent.toArgb().toLong()
+            } else {
+                preferences.accentColorArgb
+            }
+            val audioVol = remember(playbackState.currentTrack?.id, playbackState.isPlaying) {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (am != null) {
+                    val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max.toFloat()
+                } else {
+                    1.0f
+                }
+            }
+            val bridgeState = GameBridgeState(
+                fpsLimit = preferences.gameTargetFps,
+                graphicsQuality = preferences.gameQualityMode.name,
+                currentMood = currentUserMood?.key ?: MoodCategory.RELAXADO.key,
+                accentColorHex = GameBridgeState.argbToHex(effectiveAccentArgb),
+                isDarkTheme = isDark,
+                trackTitle = playbackState.currentTrack?.title.orEmpty(),
+                trackArtist = playbackState.currentTrack?.artist.orEmpty(),
+                isPlaying = playbackState.isPlaying,
+                audioVolume = audioVol,
+                highScore = preferences.gameHighScores[runningGame.id] ?: 0
+            )
+            GameWebViewHost(
+                experience = runningGame,
+                bridgeState = bridgeState,
+                onTogglePlayPause = { viewModel.playerController.togglePlayPause() },
+                onSkipNext = { viewModel.playerController.skipNext() },
+                onSkipPrevious = { viewModel.playerController.skipPrevious() },
+                onSaveHighScore = viewModel::saveGameHighScore,
+                onClose = { activeGameExperience = null },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(18f)
+            )
         }
 
         // Full-screen 100% opaque Player overlay strictly above Scaffold & BottomBar

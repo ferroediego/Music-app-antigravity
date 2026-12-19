@@ -365,11 +365,11 @@ fun SettingsScreen(
         item {
             SettingsCard(title = "Sobre a Build") {
                 Text(
-                    text = "Pulse Music · Fase 3.5",
+                    text = "Pulse Music · Fase 4 Completa",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Media3 ExoPlayer + DSP/8D + Exportação Offline + Timeline de Velocidade + Estúdio de Remix + Widgets 4×1/4×2 + Tela de Bloqueio · 100% offline · Android 14 (API 34).",
+                    text = "Media3 ExoPlayer + DSP/8D + Exportação Offline + Timeline + Estúdio de Remix + Widgets + Tela de Bloqueio + Experiências 3D & Mini-Jogos Offline · Android 14 (API 34).",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

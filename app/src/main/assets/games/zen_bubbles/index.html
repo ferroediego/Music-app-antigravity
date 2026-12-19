@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
+<title>Gotas Zen · Pulse Music</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; touch-action: manipulation; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #counter-pill {
+    position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.16); pointer-events: none; z-index: 18;
+  }
+  #sfx-btn {
+    position: fixed; right: 14px; bottom: max(22px, env(safe-area-inset-bottom));
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(18,20,30,0.62); color: #fff; font-size: 16px; z-index: 20; cursor: pointer;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+</style>
+</head>
+<body>
+<canvas id="zen"></canvas>
+<div id="counter-pill">Gotas tocadas: 0</div>
+<button id="sfx-btn" aria-label="Som dos efeitos">🔇</button>
+
+<script src="../lib/music-hud.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var bridge = window.PulseBridge;
+  var canvas = document.getElementById("zen");
+  var ctx = canvas.getContext("2d");
+  var counterPill = document.getElementById("counter-pill");
+  var sfxBtn = document.getElementById("sfx-btn");
+
+  var W = window.innerWidth, H = window.innerHeight;
+  var accent = "#38BDF8";
+  var isDark = true;
+  var totalPopped = bridge.loadHighScore("zen_bubbles");
+  var sessionPopped = 0;
+
+  var bubbles = [];
+  var ripples = [];
+  var spawnTimer = 0;
+  var pentatonic = [329.6, 392.0, 440.0, 523.3, 587.3, 659.3];
+
+  function resize() {
+    var dpr = bridge.getPixelRatio();
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function updateCounterUi() {
+    counterPill.textContent = "Gotas: " + sessionPopped + "  ·  Total: " + totalPopped;
+    counterPill.style.background = isDark ? "rgba(14,18,28,0.65)" : "rgba(255,255,255,0.78)";
+    counterPill.style.color = isDark ? "#EFF6FF" : "#162033";
+  }
+
+  function spawnBubble(initialY) {
+    var r = 22 + Math.random() * 28;
+    bubbles.push({
+      x: r + Math.random() * Math.max(40, W - r * 2),
+      y: initialY !== undefined ? initialY : H + r + Math.random() * 40,
+      r: r,
+      vy: 24 + Math.random() * 34,
+      phase: Math.random() * Math.PI * 2,
+      drift: 14 + Math.random() * 22,
+      alpha: 0.28 + Math.random() * 0.30
+    });
+  }
+
+  function addRipple(x, y, baseR, strong) {
+    ripples.push({ x: x, y: y, r: baseR * 0.6, maxR: baseR * (strong ? 3.2 : 2.1), alpha: strong ? 0.72 : 0.42 });
+    if (strong) {
+      ripples.push({ x: x, y: y, r: baseR * 0.2, maxR: baseR * 2.2, alpha: 0.55 });
+    }
+  }
+
+  function handleTap(px, py) {
+    var hitAny = false;
+    for (var i = bubbles.length - 1; i >= 0; i--) {
+      var b = bubbles[i];
+      if (Math.hypot(px - b.x, py - b.y) <= b.r + 14) {
+        addRipple(b.x, b.y, b.r, true);
+        bubbles.splice(i, 1);
+        sessionPopped += 1;
+        totalPopped += 1;
+        bridge.saveHighScore("zen_bubbles", totalPopped);
+        updateCounterUi();
+        bridge.playSoftTone(pentatonic[sessionPopped % pentatonic.length], 140, 0.035);
+        hitAny = true;
+        break;
+      }
+    }
+    if (!hitAny) {
+      // Gentle water ripple even when tapping open water (no penalty, pure calm)
+      addRipple(px, py, 20, false);
+    }
+  }
+
+  canvas.addEventListener("pointerdown", function (e) {
+    if (e.target === sfxBtn) return;
+    handleTap(e.clientX, e.clientY);
+  });
+
+  sfxBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var on = bridge.toggleSfx();
+    sfxBtn.textContent = on ? "🔊" : "🔇";
+  });
+
+  bridge.onState(function (s) {
+    accent = s.accentColorHex || "#38BDF8";
+    isDark = s.isDarkTheme !== false;
+    totalPopped = Math.max(totalPopped, bridge.loadHighScore("zen_bubbles"));
+    resize();
+    updateCounterUi();
+  });
+
+  window.addEventListener("resize", resize);
+  resize();
+  updateCounterUi();
+
+  for (var init = 0; init < 9; init++) {
+    spawnBubble(H * 0.2 + Math.random() * (H * 0.75));
+  }
+
+  var t = 0;
+  bridge.createLoop(function (dt) {
+    t += dt;
+    spawnTimer -= dt;
+    if (spawnTimer <= 0 && bubbles.length < 15) {
+      spawnBubble();
+      spawnTimer = 0.75 + Math.random() * 0.7;
+    }
+
+    // Background calm gradient
+    var grad = ctx.createLinearGradient(0, 0, 0, H);
+    if (isDark) {
+      grad.addColorStop(0, "#08121f");
+      grad.addColorStop(0.55, "#0f1e33");
+      grad.addColorStop(1, "#162942");
+    } else {
+      grad.addColorStop(0, "#e0f2fe");
+      grad.addColorStop(1, "#f0f9ff");
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle breathing glow
+    var glowR = Math.min(W, H) * 0.45;
+    var rg = ctx.createRadialGradient(W * 0.5, H * 0.5, 10, W * 0.5, H * 0.5, glowR);
+    rg.addColorStop(0, isDark ? "rgba(120,180,255,0.08)" : "rgba(56,189,248,0.12)");
+    rg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Update & render ripples
+    for (var ri = ripples.length - 1; ri >= 0; ri--) {
+      var rp = ripples[ri];
+      rp.r += (rp.maxR - rp.r) * Math.min(1, dt * 3.4) + dt * 18;
+      rp.alpha -= dt * 0.62;
+      if (rp.alpha <= 0.01) {
+        ripples.splice(ri, 1);
+        continue;
+      }
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = Math.max(0, rp.alpha);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Update & render rising bubbles
+    for (var bi = bubbles.length - 1; bi >= 0; bi--) {
+      var b = bubbles[bi];
+      b.y -= b.vy * dt;
+      b.x += Math.sin(t * 1.15 + b.phase) * b.drift * dt;
+      if (b.y + b.r < -20) {
+        bubbles.splice(bi, 1);
+        continue;
+      }
+
+      // Soft translucent sphere
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = b.alpha * (isDark ? 0.42 : 0.32);
+      ctx.fill();
+
+      ctx.strokeStyle = isDark ? "rgba(255,255,255,0.45)" : accent;
+      ctx.globalAlpha = b.alpha + 0.25;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Specular crescent highlight
+      ctx.fillStyle = "#ffffff";
+      ctx.globalAlpha = isDark ? 0.45 : 0.72;
+      ctx.beginPath();
+      ctx.arc(b.x - b.r * 0.32, b.y - b.r * 0.32, b.r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+})();
+</script>
+</body>
+</html>
