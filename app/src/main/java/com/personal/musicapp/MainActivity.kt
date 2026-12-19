@@ -1,0 +1,93 @@
+package com.personal.musicapp
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.personal.musicapp.ui.MainViewModel
+import com.personal.musicapp.ui.navigation.AppNavigation
+import com.personal.musicapp.ui.theme.PersonalMusicTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            val preferences by viewModel.userPreferences.collectAsStateWithLifecycle()
+            val dynamicAlbumColor by viewModel.extractedAlbumColor.collectAsStateWithLifecycle()
+
+            val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Manifest.permission.READ_MEDIA_AUDIO
+            } else {
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+
+            var hasAudioPermission by remember {
+                mutableStateOf(
+                    ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
+                )
+            }
+
+            val permissionsToRequest = remember {
+                buildList {
+                    add(audioPermission)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }.toTypedArray()
+            }
+
+            val permissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) { results ->
+                val granted = results[audioPermission] == true ||
+                    ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
+                hasAudioPermission = granted
+                if (granted) {
+                    viewModel.scanLibrary()
+                }
+            }
+
+            LaunchedEffect(hasAudioPermission) {
+                if (hasAudioPermission) {
+                    viewModel.scanLibrary()
+                }
+            }
+
+            val accentSeed = if (preferences.useDynamicAlbumColors && dynamicAlbumColor != null) {
+                dynamicAlbumColor!!
+            } else {
+                Color(preferences.accentColorArgb)
+            }
+
+            PersonalMusicTheme(
+                themeMode = preferences.themeMode,
+                accentSeed = accentSeed
+            ) {
+                AppNavigation(
+                    viewModel = viewModel,
+                    hasAudioPermission = hasAudioPermission,
+                    onRequestPermission = { permissionLauncher.launch(permissionsToRequest) }
+                )
+            }
+        }
+    }
+}

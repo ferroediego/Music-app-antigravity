@@ -1,0 +1,113 @@
+package com.personal.musicapp.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MusicDao {
+    // --- Track Metadata & Favorites ---
+    @Query("SELECT * FROM track_meta")
+    fun observeAllTrackMeta(): Flow<List<TrackMetaEntity>>
+
+    @Query("SELECT trackId FROM track_meta WHERE isFavorite = 1")
+    fun observeFavoriteTrackIds(): Flow<List<Long>>
+
+    @Query("SELECT * FROM track_meta WHERE trackId = :trackId LIMIT 1")
+    suspend fun getTrackMeta(trackId: Long): TrackMetaEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackMeta(meta: TrackMetaEntity)
+
+    @Transaction
+    suspend fun toggleFavorite(trackId: Long) {
+        val current = getTrackMeta(trackId)
+        if (current == null) {
+            upsertTrackMeta(TrackMetaEntity(trackId = trackId, isFavorite = true))
+        } else {
+            upsertTrackMeta(current.copy(isFavorite = !current.isFavorite))
+        }
+    }
+
+    @Transaction
+    suspend fun recordValidPlay(
+        trackId: Long,
+        trackTitle: String,
+        trackArtist: String,
+        durationListenedMs: Long,
+        playedAt: Long = System.currentTimeMillis()
+    ) {
+        val current = getTrackMeta(trackId)
+        val updated = if (current == null) {
+            TrackMetaEntity(
+                trackId = trackId,
+                isFavorite = false,
+                playCount = 1,
+                lastPlayedAt = playedAt
+            )
+        } else {
+            current.copy(
+                playCount = current.playCount + 1,
+                lastPlayedAt = playedAt
+            )
+        }
+        upsertTrackMeta(updated)
+        insertPlayHistory(
+            PlayHistoryEntity(
+                trackId = trackId,
+                trackTitle = trackTitle,
+                trackArtist = trackArtist,
+                playedAt = playedAt,
+                durationListenedMs = durationListenedMs
+            )
+        )
+    }
+
+    // --- Playlists ---
+    @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlist_tracks ORDER BY position ASC")
+    fun observeAllPlaylistTracks(): Flow<List<PlaylistTrackCrossRef>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlaylist(playlist: PlaylistEntity): Long
+
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    suspend fun deletePlaylist(playlistId: Long)
+
+    @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun getMaxPlaylistPosition(playlistId: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addTrackToPlaylist(ref: PlaylistTrackCrossRef)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND trackId = :trackId")
+    suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long)
+
+    // --- Play History (50% rule) ---
+    @Insert
+    suspend fun insertPlayHistory(entry: PlayHistoryEntity)
+
+    @Query("SELECT * FROM play_history ORDER BY playedAt DESC LIMIT :limit")
+    fun observeRecentHistory(limit: Int = 50): Flow<List<PlayHistoryEntity>>
+
+    @Query("SELECT COUNT(*) FROM play_history")
+    fun observeTotalPlays(): Flow<Int>
+
+    // --- Moods (ready for Phase 2) ---
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMoodCheckIn(checkIn: MoodCheckInEntity)
+
+    @Query("SELECT * FROM mood_checkins ORDER BY timestamp DESC")
+    fun observeMoodCheckIns(): Flow<List<MoodCheckInEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMoodTag(tag: MoodTagEntity)
+
+    @Query("SELECT * FROM mood_tags")
+    fun observeAllMoodTags(): Flow<List<MoodTagEntity>>
+}
