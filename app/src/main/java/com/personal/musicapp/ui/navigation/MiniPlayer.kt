@@ -72,6 +72,7 @@ fun MiniPlayer(
             ) {
                 ArtworkImage(
                     uri = track.albumArtUri,
+                    trackUri = track.uri,
                     contentDescription = track.album,
                     cornerRadius = 8.dp,
                     modifier = Modifier.size(44.dp)

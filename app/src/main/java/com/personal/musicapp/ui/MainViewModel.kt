@@ -2,13 +2,13 @@ package com.personal.musicapp.ui
 
 import android.app.Application
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.personal.musicapp.MusicApplication
 import com.personal.musicapp.audio.PlaybackUiState
 import com.personal.musicapp.data.local.PlayHistoryEntity
 import com.personal.musicapp.data.local.PlaylistEntity
+import com.personal.musicapp.data.local.PlaylistTrackCrossRef
 import com.personal.musicapp.data.model.AlbumGroup
 import com.personal.musicapp.data.model.ArtistGroup
 import com.personal.musicapp.data.model.FolderGroup
@@ -16,6 +16,7 @@ import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.data.prefs.ThemeMode
 import com.personal.musicapp.data.prefs.UserPreferences
 import com.personal.musicapp.ui.theme.ColorExtractor
+import com.personal.musicapp.ui.theme.ExtractedPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -68,8 +69,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = UserPreferences()
     )
 
-    private val _extractedAlbumColor = MutableStateFlow<Color?>(null)
-    val extractedAlbumColor: StateFlow<Color?> = _extractedAlbumColor.asStateFlow()
+    private val _extractedPalette = MutableStateFlow<ExtractedPalette?>(null)
+    val extractedPalette: StateFlow<ExtractedPalette?> = _extractedPalette.asStateFlow()
 
     private val baseLibraryFlow = combine(
         _scannedTracks,
@@ -161,13 +162,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     init {
-        // Observe current track artwork to extract dynamic Palette color on background thread
+        // Extract dynamic Palette colors in background (IO decode + Default quantization)
         viewModelScope.launch {
             playbackState
-                .map { it.currentTrack?.albumArtUri }
+                .map { it.currentTrack?.let { t -> t.albumArtUri to t.uri } }
                 .distinctUntilChanged()
-                .collect { artUri ->
-                    _extractedAlbumColor.value = ColorExtractor.extractAccentColor(app, artUri)
+                .collect { uris ->
+                    _extractedPalette.value = if (uris == null) {
+                        null
+                    } else {
+                        ColorExtractor.extractPalette(
+                            context = app,
+                            artworkUri = uris.first,
+                            trackUri = uris.second
+                        )
+                    }
+                }
+        }
+
+        // Propagate optional SAF lyrics folder URI to PlayerController
+        viewModelScope.launch {
+            userPreferences
+                .map { it.lyricsTreeUri }
+                .distinctUntilChanged()
+                .collect { treeUri ->
+                    playerController.updateLyricsTreeUri(treeUri)
                 }
         }
     }
@@ -205,6 +224,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun renamePlaylist(playlistId: Long, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.renamePlaylist(playlistId, clean)
+        }
+    }
+
     fun deletePlaylist(playlistId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             dao.deletePlaylist(playlistId)
@@ -215,7 +242,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val nextPos = dao.getMaxPlaylistPosition(playlistId) + 1
             dao.addTrackToPlaylist(
-                com.personal.musicapp.data.local.PlaylistTrackCrossRef(
+                PlaylistTrackCrossRef(
                     playlistId = playlistId,
                     trackId = trackId,
                     position = nextPos
@@ -249,5 +276,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setGameTargetFps(fps: Int) {
         viewModelScope.launch { prefsRepo.setGameTargetFps(fps) }
+    }
+
+    fun setLyricsTreeUri(uriString: String?) {
+        viewModelScope.launch { prefsRepo.setLyricsTreeUri(uriString) }
     }
 }

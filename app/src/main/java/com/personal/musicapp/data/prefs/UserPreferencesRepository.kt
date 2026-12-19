@@ -26,7 +26,8 @@ data class UserPreferences(
     val useDynamicAlbumColors: Boolean = true,
     val accentColorArgb: Long = 0xFF7C5CFFL,
     val dailyCheckInEnabled: Boolean = true,
-    val gameTargetFps: Int = 60
+    val gameTargetFps: Int = 60,
+    val lyricsTreeUri: String? = null
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -37,6 +38,7 @@ class UserPreferencesRepository(private val context: Context) {
         val ACCENT_COLOR_ARGB = longPreferencesKey("accent_color_argb")
         val DAILY_CHECKIN_ENABLED = booleanPreferencesKey("daily_checkin_enabled")
         val GAME_TARGET_FPS = intPreferencesKey("game_target_fps")
+        val LYRICS_TREE_URI = stringPreferencesKey("lyrics_tree_uri")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -47,7 +49,8 @@ class UserPreferencesRepository(private val context: Context) {
             useDynamicAlbumColors = prefs[Keys.DYNAMIC_ALBUM_COLORS] ?: true,
             accentColorArgb = prefs[Keys.ACCENT_COLOR_ARGB] ?: 0xFF7C5CFFL,
             dailyCheckInEnabled = prefs[Keys.DAILY_CHECKIN_ENABLED] ?: true,
-            gameTargetFps = prefs[Keys.GAME_TARGET_FPS] ?: 60
+            gameTargetFps = prefs[Keys.GAME_TARGET_FPS] ?: 60,
+            lyricsTreeUri = prefs[Keys.LYRICS_TREE_URI]
         )
     }
 
@@ -69,5 +72,15 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setGameTargetFps(fps: Int) {
         context.dataStore.edit { it[Keys.GAME_TARGET_FPS] = fps.coerceIn(30, 60) }
+    }
+
+    suspend fun setLyricsTreeUri(uriString: String?) {
+        context.dataStore.edit { prefs ->
+            if (uriString.isNullOrBlank()) {
+                prefs.remove(Keys.LYRICS_TREE_URI)
+            } else {
+                prefs[Keys.LYRICS_TREE_URI] = uriString
+            }
+        }
     }
 }

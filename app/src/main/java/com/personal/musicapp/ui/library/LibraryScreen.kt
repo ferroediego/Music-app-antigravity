@@ -1,5 +1,8 @@
 package com.personal.musicapp.ui.library
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,9 +30,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
@@ -52,6 +55,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +68,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,6 +97,7 @@ fun LibraryScreen(
     onPlayQueue: (List<Track>, Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onCreatePlaylist: (String) -> Unit,
+    onRenamePlaylist: (Long, String) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
     onAddTrackToPlaylist: (Long, Long) -> Unit,
     onRemoveTrackFromPlaylist: (Long, Long) -> Unit,
@@ -108,6 +114,7 @@ fun LibraryScreen(
 
     // Dialog states
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var playlistPendingRename by remember { mutableStateOf<PlaylistWithTracks?>(null) }
     var trackPendingPlaylist by remember { mutableStateOf<Track?>(null) }
 
     if (!hasAudioPermission) {
@@ -361,6 +368,7 @@ fun LibraryScreen(
                                 Column(modifier = Modifier.padding(10.dp)) {
                                     ArtworkImage(
                                         uri = album.albumArtUri,
+                                        trackUri = album.tracks.firstOrNull()?.uri,
                                         contentDescription = album.name,
                                         cornerRadius = 12.dp,
                                         iconSize = 36.dp,
@@ -423,6 +431,7 @@ fun LibraryScreen(
                                 ) {
                                     ArtworkImage(
                                         uri = artist.albumArtUri,
+                                        trackUri = artist.tracks.firstOrNull()?.uri,
                                         contentDescription = artist.name,
                                         cornerRadius = 24.dp,
                                         modifier = Modifier.size(48.dp)
@@ -510,6 +519,7 @@ fun LibraryScreen(
                                                 onPlayQueue(item.tracks, 0)
                                             }
                                         },
+                                        onRename = { playlistPendingRename = item },
                                         onDelete = { onDeletePlaylist(item.playlist.id) }
                                     )
                                 }
@@ -522,11 +532,27 @@ fun LibraryScreen(
     }
 
     if (showCreatePlaylistDialog) {
-        CreatePlaylistDialog(
+        PlaylistNameDialog(
+            dialogTitle = "Nova playlist",
+            initialName = "",
+            confirmLabel = "Criar",
             onDismiss = { showCreatePlaylistDialog = false },
-            onCreate = { name ->
+            onConfirm = { name ->
                 onCreatePlaylist(name)
                 showCreatePlaylistDialog = false
+            }
+        )
+    }
+
+    playlistPendingRename?.let { targetPlaylist ->
+        PlaylistNameDialog(
+            dialogTitle = "Editar playlist",
+            initialName = targetPlaylist.playlist.name,
+            confirmLabel = "Salvar",
+            onDismiss = { playlistPendingRename = null },
+            onConfirm = { newName ->
+                onRenamePlaylist(targetPlaylist.playlist.id, newName)
+                playlistPendingRename = null
             }
         )
     }
@@ -654,6 +680,7 @@ private fun TrackListContent(
             ) {
                 ArtworkImage(
                     uri = track.albumArtUri,
+                    trackUri = track.uri,
                     contentDescription = track.album,
                     cornerRadius = 10.dp,
                     modifier = Modifier.size(48.dp)
@@ -745,6 +772,7 @@ private fun PlaylistRowItem(
     item: PlaylistWithTracks,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
+    onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
     Surface(
@@ -760,6 +788,7 @@ private fun PlaylistRowItem(
         ) {
             ArtworkImage(
                 uri = item.tracks.firstOrNull()?.albumArtUri,
+                trackUri = item.tracks.firstOrNull()?.uri,
                 contentDescription = item.playlist.name,
                 cornerRadius = 10.dp,
                 modifier = Modifier.size(48.dp)
@@ -781,6 +810,9 @@ private fun PlaylistRowItem(
             IconButton(onClick = onPlay, enabled = item.tracks.isNotEmpty()) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = "Tocar playlist")
             }
+            IconButton(onClick = onRename) {
+                Icon(Icons.Rounded.Edit, contentDescription = "Editar playlist")
+            }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir playlist")
             }
@@ -793,6 +825,7 @@ private fun PermissionRequestView(
     onRequestPermission: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -814,26 +847,40 @@ private fun PermissionRequestView(
                 style = MaterialTheme.typography.headlineSmall
             )
             Text(
-                text = "Este app funciona 100% offline. Conceda permissão de leitura de áudio para listar seus arquivos MP3, FLAC, WAV, OGG e letras (.lrc).",
+                text = "Este app funciona 100% offline. Conceda permissão de leitura de áudio (e notificações para controles de mídia) para listar MP3, FLAC, WAV, OGG e letras (.lrc).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Button(onClick = onRequestPermission) {
                 Text("Permitir leitura de áudio")
             }
+            OutlinedButton(
+                onClick = {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null)
+                    )
+                    context.startActivity(intent)
+                }
+            ) {
+                Text("Abrir configurações do app")
+            }
         }
     }
 }
 
 @Composable
-private fun CreatePlaylistDialog(
+private fun PlaylistNameDialog(
+    dialogTitle: String,
+    initialName: String,
+    confirmLabel: String,
     onDismiss: () -> Unit,
-    onCreate: (String) -> Unit
+    onConfirm: (String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
+    var name by remember(initialName) { mutableStateOf(initialName) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova playlist") },
+        title = { Text(dialogTitle) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -844,10 +891,10 @@ private fun CreatePlaylistDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onCreate(name) },
+                onClick = { onConfirm(name) },
                 enabled = name.isNotBlank()
             ) {
-                Text("Criar")
+                Text(confirmLabel)
             }
         },
         dismissButton = {

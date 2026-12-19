@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +46,7 @@ fun SettingsScreen(
     onSelectAccentColor: (Long) -> Unit,
     onToggleDailyCheckIn: (Boolean) -> Unit,
     onSelectGameFps: (Int) -> Unit,
+    onPickLyricsFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -105,7 +109,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Extrai o tom dominante da capa em segundo plano (Palette API)",
+                            text = "Extrai o tom dominante da capa em Dispatchers.Default (Palette API)",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -155,6 +159,30 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Lyrics folder (Android 14 Scoped Storage helper)
+        item {
+            SettingsCard(title = "Letras Offline (.lrc)") {
+                Text(
+                    text = if (preferences.lyricsTreeUri.isNullOrBlank()) {
+                        "O app busca automaticamente arquivos .lrc na mesma pasta da música. No Android 14, você também pode autorizar sua pasta de músicas abaixo para garantir leitura sob Scoped Storage."
+                    } else {
+                        "Pasta de letras autorizada via SAF ativa. Arquivos .lrc serão lidos normalmente no Android 14."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                FilledTonalButton(onClick = onPickLyricsFolder) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (preferences.lyricsTreeUri.isNullOrBlank()) "Selecionar pasta de músicas (.lrc)"
+                        else "Alterar pasta autorizada"
+                    )
                 }
             }
         }
@@ -211,11 +239,11 @@ fun SettingsScreen(
         item {
             SettingsCard(title = "Sobre a Build") {
                 Text(
-                    text = "Pulse Music · Fase 1 (Base)",
+                    text = "Pulse Music · Fase 1 (Completa)",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Motor Media3 ExoPlayer + MediaSessionService · 100% offline · Android 14 (API 34).",
+                    text = "Motor Media3 ExoPlayer + MediaSessionService · Coil cache leve (4 GB RAM) · 100% offline · Android 14 (API 34).",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

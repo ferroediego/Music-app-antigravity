@@ -1,5 +1,8 @@
 package com.personal.musicapp.data.scanner
 
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import com.personal.musicapp.data.model.LrcLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,21 +64,88 @@ object LrcParser {
         return active
     }
 
-    suspend fun loadLyricsForTrack(audioFilePath: String): List<LrcLine> = withContext(Dispatchers.IO) {
+    suspend fun loadLyricsForTrack(
+        context: Context,
+        audioFilePath: String,
+        lyricsTreeUri: String? = null
+    ): List<LrcLine> = withContext(Dispatchers.IO) {
         if (audioFilePath.isBlank()) return@withContext emptyList()
         val audioFile = File(audioFilePath)
-        val parent = audioFile.parentFile ?: return@withContext emptyList()
+        val parent = audioFile.parentFile
         val baseName = audioFile.nameWithoutExtension
+        val expectedFileName = "$baseName.lrc"
 
-        val candidates = listOf(
-            File(parent, "$baseName.lrc"),
-            File(parent, "$baseName.LRC")
-        )
-        val lrcFile = candidates.firstOrNull { it.exists() && it.canRead() }
-            ?: return@withContext emptyList()
+        // 1. Fast direct file lookup in the same folder
+        if (parent != null) {
+            val directFile = listOf(
+                File(parent, "$baseName.lrc"),
+                File(parent, "$baseName.LRC")
+            ).firstOrNull { it.exists() && it.canRead() }
 
-        runCatching {
-            parse(lrcFile.readText(Charsets.UTF_8))
-        }.getOrDefault(emptyList())
+            if (directFile != null) {
+                val parsed = runCatching {
+                    parse(directFile.readText(Charsets.UTF_8))
+                }.getOrDefault(emptyList())
+                if (parsed.isNotEmpty()) return@withContext parsed
+            }
+        }
+
+        // 2. Android 14 Scoped Storage fallback via user-selected SAF tree URI
+        if (!lyricsTreeUri.isNullOrBlank()) {
+            val rootDoc = runCatching {
+                DocumentFile.fromTreeUri(context, Uri.parse(lyricsTreeUri))
+            }.getOrNull() ?: return@withContext emptyList()
+
+            val targetDoc = findLrcInDocumentTree(
+                dir = rootDoc,
+                expectedFileName = expectedFileName,
+                preferredFolderName = parent?.name,
+                depth = 0
+            )
+            if (targetDoc != null) {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(targetDoc.uri)
+                        ?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                }.getOrNull()
+                if (!text.isNullOrBlank()) {
+                    return@withContext parse(text)
+                }
+            }
+        }
+
+        emptyList()
+    }
+
+    private fun findLrcInDocumentTree(
+        dir: DocumentFile,
+        expectedFileName: String,
+        preferredFolderName: String?,
+        depth: Int
+    ): DocumentFile? {
+        if (depth > 2) return null
+        val children = runCatching { dir.listFiles() }.getOrDefault(emptyArray())
+
+        // Direct match in current directory
+        children.firstOrNull { child ->
+            child.isFile && child.name.equals(expectedFileName, ignoreCase = true)
+        }?.let { return it }
+
+        // Check preferred subfolder first (matching audio folder name)
+        if (!preferredFolderName.isNullOrBlank()) {
+            children.firstOrNull { child ->
+                child.isDirectory && child.name.equals(preferredFolderName, ignoreCase = true)
+            }?.let { preferredDir ->
+                findLrcInDocumentTree(preferredDir, expectedFileName, null, depth + 1)?.let { return it }
+            }
+        }
+
+        // Shallow search in sibling subdirectories (bounded to depth 2)
+        for (child in children) {
+            if (child.isDirectory && !child.name.equals(preferredFolderName, ignoreCase = true)) {
+                findLrcInDocumentTree(child, expectedFileName, null, depth + 1)?.let { return it }
+            }
+        }
+        return null
     }
 }

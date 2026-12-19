@@ -37,6 +37,7 @@ data class PlaybackUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val loopAB: LoopABState = LoopABState(),
+    val sleepTimer: SleepTimerState = SleepTimerState(),
     val lyrics: List<LrcLine> = emptyList()
 )
 
@@ -46,14 +47,17 @@ class PlayerController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val loopABController = LoopABController()
+    private val sleepTimerController = SleepTimerController()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var progressJob: Job? = null
+    private var sleepTimerJob: Job? = null
     private var lyricsJob: Job? = null
 
     private var tracksById: Map<Long, Track> = emptyMap()
     private var activeQueue: List<Track> = emptyList()
+    private var lyricsTreeUri: String? = null
 
     // 50% rule tracking state for the current track playback instance
     private var trackedPlayTrackId: Long? = null
@@ -70,12 +74,22 @@ class PlayerController(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // If "Stop at end of track" Sleep Timer is active and the track finished automatically, pause cleanly
+            if (sleepTimerController.state.stopAtEndOfTrack &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+            ) {
+                mediaController?.pause()
+                cancelSleepTimer()
+            }
             resetLoopAndFiftyPercentTracker()
             syncStateFromPlayer()
             loadLyricsForCurrentTrack()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED && sleepTimerController.state.stopAtEndOfTrack) {
+                cancelSleepTimer()
+            }
             syncStateFromPlayer()
         }
 
@@ -113,6 +127,13 @@ class PlayerController(
         syncStateFromPlayer()
     }
 
+    fun updateLyricsTreeUri(uriString: String?) {
+        if (lyricsTreeUri != uriString) {
+            lyricsTreeUri = uriString
+            loadLyricsForCurrentTrack()
+        }
+    }
+
     fun playQueue(tracks: List<Track>, startIndex: Int = 0) {
         val controller = mediaController ?: return
         if (tracks.isEmpty()) return
@@ -137,6 +158,21 @@ class PlayerController(
             syncStateFromPlayer()
             loadLyricsForCurrentTrack()
         }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val controller = mediaController ?: return
+        val count = controller.mediaItemCount
+        if (fromIndex !in 0 until count || toIndex !in 0 until count || fromIndex == toIndex) return
+
+        controller.moveMediaItem(fromIndex, toIndex)
+        if (fromIndex in activeQueue.indices && toIndex in activeQueue.indices) {
+            activeQueue = activeQueue.toMutableList().apply {
+                val moved = removeAt(fromIndex)
+                add(toIndex, moved)
+            }
+        }
+        syncStateFromPlayer()
     }
 
     fun removeFromQueue(index: Int) {
@@ -204,6 +240,7 @@ class PlayerController(
         }
     }
 
+    // --- Loop A-B ---
     fun setLoopPointA() {
         val pos = mediaController?.currentPosition ?: _state.value.positionMs
         val updated = loopABController.setPointA(pos)
@@ -219,6 +256,48 @@ class PlayerController(
     fun clearLoopAB() {
         val updated = loopABController.clear()
         _state.update { it.copy(loopAB = updated) }
+    }
+
+    // --- Sleep Timer ---
+    fun startSleepTimer(minutes: Int) {
+        mediaController?.volume = 1f
+        val updated = sleepTimerController.startMinutes(minutes)
+        _state.update { it.copy(sleepTimer = updated) }
+        startSleepTimerLoop()
+    }
+
+    fun startSleepTimerEndOfTrack() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        mediaController?.volume = 1f
+        val updated = sleepTimerController.startEndOfTrack()
+        _state.update { it.copy(sleepTimer = updated) }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        mediaController?.volume = 1f
+        val updated = sleepTimerController.cancel()
+        _state.update { it.copy(sleepTimer = updated) }
+    }
+
+    private fun startSleepTimerLoop() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = scope.launch {
+            while (isActive) {
+                val tick = sleepTimerController.tick()
+                _state.update { it.copy(sleepTimer = tick.state) }
+                if (tick.shouldPauseNow) {
+                    mediaController?.pause()
+                    mediaController?.volume = 1f
+                    break
+                } else {
+                    mediaController?.volume = tick.volumeMultiplier
+                }
+                delay(500L)
+            }
+        }
     }
 
     private fun resetLoopAndFiftyPercentTracker() {
@@ -256,7 +335,8 @@ class PlayerController(
                 durationMs = duration,
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatMode = controller.repeatMode,
-                loopAB = loopABController.state
+                loopAB = loopABController.state,
+                sleepTimer = sleepTimerController.state
             )
         }
     }
@@ -268,8 +348,13 @@ class PlayerController(
             _state.update { it.copy(lyrics = emptyList()) }
             return
         }
+        val treeUri = lyricsTreeUri
         lyricsJob = scope.launch {
-            val parsed = LrcParser.loadLyricsForTrack(track.filePath)
+            val parsed = LrcParser.loadLyricsForTrack(
+                context = context,
+                audioFilePath = track.filePath,
+                lyricsTreeUri = treeUri
+            )
             _state.update { it.copy(lyrics = parsed) }
         }
     }
@@ -337,6 +422,7 @@ class PlayerController(
 
     fun release() {
         stopProgressLoop()
+        sleepTimerJob?.cancel()
         lyricsJob?.cancel()
         mediaController?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }

@@ -1,6 +1,9 @@
 package com.personal.musicapp.ui.player
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,10 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -38,12 +44,16 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,13 +68,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import com.personal.musicapp.audio.LoopABState
 import com.personal.musicapp.audio.PlaybackUiState
+import com.personal.musicapp.audio.SleepTimerState
 import com.personal.musicapp.data.model.LrcLine
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.data.scanner.LrcParser
@@ -77,10 +93,13 @@ private enum class PlayerCenterMode {
     QUEUE
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(
     playbackState: PlaybackUiState,
+    paletteTintColor: Color?,
     isFavorite: Boolean,
+    hasLyricsFolderPermission: Boolean,
     onCollapse: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -92,12 +111,18 @@ fun PlayerScreen(
     onSetLoopA: () -> Unit,
     onSetLoopB: () -> Unit,
     onClearLoopAB: () -> Unit,
+    onStartSleepTimer: (Int) -> Unit,
+    onStartSleepTimerEndOfTrack: () -> Unit,
+    onCancelSleepTimer: () -> Unit,
     onPlayQueueIndex: (Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
+    onPickLyricsFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val track = playbackState.currentTrack ?: return
     var centerMode by rememberSaveable { mutableStateOf(PlayerCenterMode.ARTWORK) }
+    var showSleepTimerSheet by remember { mutableStateOf(false) }
 
     var isSeeking by remember { mutableStateOf(false) }
     var sliderPosition by remember { mutableFloatStateOf(0f) }
@@ -109,9 +134,17 @@ fun PlayerScreen(
         playbackState.positionMs
     }
 
+    val targetTint = paletteTintColor ?: MaterialTheme.colorScheme.primary
+    val animatedTint by animateColorAsState(
+        targetValue = targetTint,
+        animationSpec = tween(durationMillis = 450),
+        label = "playerBackgroundTint"
+    )
+
     val backgroundBrush = Brush.verticalGradient(
         colors = listOf(
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+            animatedTint.copy(alpha = 0.34f),
+            animatedTint.copy(alpha = 0.12f),
             MaterialTheme.colorScheme.background,
             MaterialTheme.colorScheme.background
         )
@@ -139,7 +172,10 @@ fun PlayerScreen(
                 )
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
                     text = "TOCANDO AGORA",
                     style = MaterialTheme.typography.labelSmall,
@@ -154,7 +190,13 @@ fun PlayerScreen(
                 )
             }
 
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Sleep Timer button (with active countdown badge)
+                SleepTimerTopButton(
+                    sleepTimer = playbackState.sleepTimer,
+                    onClick = { showSleepTimerSheet = true }
+                )
+
                 IconButton(
                     onClick = {
                         centerMode = if (centerMode == PlayerCenterMode.LYRICS) {
@@ -174,6 +216,7 @@ fun PlayerScreen(
                         }
                     )
                 }
+
                 IconButton(
                     onClick = {
                         centerMode = if (centerMode == PlayerCenterMode.QUEUE) {
@@ -196,12 +239,12 @@ fun PlayerScreen(
             }
         }
 
-        // Center content: Artwork / Synced Lyrics / Queue
+        // Center content: Artwork / Synced Lyrics / Reorderable Queue
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(vertical = 12.dp),
+                .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Crossfade(targetState = centerMode, label = "playerCenter") { mode ->
@@ -213,6 +256,8 @@ fun PlayerScreen(
                         ) {
                             ArtworkImage(
                                 uri = track.albumArtUri,
+                                trackUri = track.uri,
+                                thumbnailSizePx = 512,
                                 contentDescription = track.album,
                                 cornerRadius = 24.dp,
                                 iconSize = 68.dp,
@@ -227,7 +272,9 @@ fun PlayerScreen(
                         SyncedLyricsView(
                             lyrics = playbackState.lyrics,
                             positionMs = effectivePosMs,
-                            onSeekTo = onSeekTo
+                            hasLyricsFolderPermission = hasLyricsFolderPermission,
+                            onSeekTo = onSeekTo,
+                            onPickLyricsFolder = onPickLyricsFolder
                         )
                     }
 
@@ -236,6 +283,7 @@ fun PlayerScreen(
                             queue = playbackState.queue,
                             currentIndex = playbackState.currentIndex,
                             onSelect = onPlayQueueIndex,
+                            onMove = onMoveQueueItem,
                             onRemove = onRemoveFromQueue
                         )
                     }
@@ -273,9 +321,9 @@ fun PlayerScreen(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
-        // Seekbar + timestamps
+        // Seekbar + Loop A-B visual range bar + timestamps
         val displayFraction = if (isSeeking) {
             sliderPosition
         } else {
@@ -295,6 +343,18 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
+        if (playbackState.loopAB.pointAMs != null) {
+            LoopABRangeBar(
+                loopAB = playbackState.loopAB,
+                durationMs = durationMs,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .height(6.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -311,7 +371,7 @@ fun PlayerScreen(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         // Loop A-B controls
         val loop = playbackState.loopAB
@@ -324,7 +384,7 @@ fun PlayerScreen(
                 selected = loop.pointAMs != null,
                 onClick = onSetLoopA,
                 label = {
-                    val text = loop.pointAMs?.let { "A ${formatDuration(it)}" } ?: "Definir A"
+                    val text = loop.pointAMs?.let { "A ${formatDuration(it)}" } ?: "Marcar A"
                     Text(text, style = MaterialTheme.typography.labelMedium)
                 }
             )
@@ -333,7 +393,7 @@ fun PlayerScreen(
                 onClick = onSetLoopB,
                 enabled = loop.pointAMs != null,
                 label = {
-                    val text = loop.pointBMs?.let { "B ${formatDuration(it)}" } ?: "Definir B"
+                    val text = loop.pointBMs?.let { "B ${formatDuration(it)}" } ?: "Marcar B"
                     Text(text, style = MaterialTheme.typography.labelMedium)
                 }
             )
@@ -341,7 +401,7 @@ fun PlayerScreen(
                 FilterChip(
                     selected = false,
                     onClick = onClearLoopAB,
-                    label = { Text("Limpar", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("Desativar", style = MaterialTheme.typography.labelMedium) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -353,7 +413,7 @@ fun PlayerScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         // Transport controls
         Row(
@@ -426,13 +486,188 @@ fun PlayerScreen(
 
         Spacer(Modifier.height(10.dp))
     }
+
+    if (showSleepTimerSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSleepTimerSheet = false }
+        ) {
+            SleepTimerSheetContent(
+                sleepTimer = playbackState.sleepTimer,
+                onSelectMinutes = { mins ->
+                    onStartSleepTimer(mins)
+                    showSleepTimerSheet = false
+                },
+                onSelectEndOfTrack = {
+                    onStartSleepTimerEndOfTrack()
+                    showSleepTimerSheet = false
+                },
+                onCancel = {
+                    onCancelSleepTimer()
+                    showSleepTimerSheet = false
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SleepTimerTopButton(
+    sleepTimer: SleepTimerState,
+    onClick: () -> Unit
+) {
+    if (sleepTimer.isActive) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onClick)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Bedtime,
+                    contentDescription = "Sleep Timer ativo",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                val label = when {
+                    sleepTimer.stopAtEndOfTrack -> "Fim"
+                    sleepTimer.remainingMs != null -> formatDuration(sleepTimer.remainingMs)
+                    else -> ""
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    } else {
+        IconButton(onClick = onClick) {
+            Icon(
+                imageVector = Icons.Rounded.Bedtime,
+                contentDescription = "Sleep Timer",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SleepTimerSheetContent(
+    sleepTimer: SleepTimerState,
+    onSelectMinutes: (Int) -> Unit,
+    onSelectEndOfTrack: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "Sleep Timer",
+            style = MaterialTheme.typography.headlineSmall
+        )
+        Text(
+            text = when {
+                sleepTimer.stopAtEndOfTrack -> "Ativo: a reprodução pausará ao fim da faixa atual."
+                sleepTimer.remainingMs != null -> "Ativo: pausando em ${formatDuration(sleepTimer.remainingMs)} (com fade-out suave nos últimos 5s)."
+                else -> "Escolha em quanto tempo pausar a música automaticamente."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(15, 30, 45, 60).forEach { minutes ->
+                FilledTonalButton(
+                    onClick = { onSelectMinutes(minutes) },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(vertical = 10.dp)
+                ) {
+                    Text("${minutes}m")
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = onSelectEndOfTrack,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Ao fim da faixa atual")
+        }
+
+        if (sleepTimer.isActive) {
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Desativar Sleep Timer", color = MaterialTheme.colorScheme.error)
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun LoopABRangeBar(
+    loopAB: LoopABState,
+    durationMs: Long,
+    modifier: Modifier = Modifier
+) {
+    val trackColor = MaterialTheme.colorScheme.outlineVariant
+    val activeColor = MaterialTheme.colorScheme.primary
+    val safeDuration = durationMs.coerceAtLeast(1L).toFloat()
+
+    Canvas(modifier = modifier) {
+        val h = size.height
+        val r = CornerRadius(h / 2f, h / 2f)
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset.Zero,
+            size = Size(size.width, h),
+            cornerRadius = r
+        )
+
+        val aFrac = ((loopAB.pointAMs ?: 0L) / safeDuration).coerceIn(0f, 1f)
+        val aX = aFrac * size.width
+        if (loopAB.pointBMs != null) {
+            val bFrac = (loopAB.pointBMs / safeDuration).coerceIn(aFrac, 1f)
+            val bX = bFrac * size.width
+            drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(aX, 0f),
+                size = Size((bX - aX).coerceAtLeast(6f), h),
+                cornerRadius = r
+            )
+        } else {
+            drawCircle(
+                color = activeColor,
+                radius = h * 0.7f,
+                center = Offset(aX, h / 2f)
+            )
+        }
+    }
 }
 
 @Composable
 private fun SyncedLyricsView(
     lyrics: List<LrcLine>,
     positionMs: Long,
-    onSeekTo: (Long) -> Unit
+    hasLyricsFolderPermission: Boolean,
+    onSeekTo: (Long) -> Unit,
+    onPickLyricsFolder: () -> Unit
 ) {
     if (lyrics.isEmpty()) {
         Column(
@@ -455,11 +690,20 @@ private fun SyncedLyricsView(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Salve um arquivo .lrc com o mesmo nome da música na mesma pasta para ativar letras sincronizadas offline.",
+                text = "Salve um arquivo .lrc com o mesmo nome da música na mesma pasta para exibir letras sincronizadas offline.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+            Spacer(Modifier.height(14.dp))
+            FilledTonalButton(onClick = onPickLyricsFolder) {
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (hasLyricsFolderPermission) "Trocar pasta de letras (Android 14)"
+                    else "Autorizar pasta de letras (Android 14)"
+                )
+            }
         }
         return
     }
@@ -511,6 +755,7 @@ private fun PlaybackQueueView(
     queue: List<Track>,
     currentIndex: Int,
     onSelect: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit
 ) {
     if (queue.isEmpty()) {
@@ -523,66 +768,106 @@ private fun PlaybackQueueView(
         return
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        itemsIndexed(queue, key = { idx, track -> "${idx}_${track.id}" }) { index, track ->
-            val isCurrent = index == currentIndex
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isCurrent) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelect(index) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            text = "Fila de reprodução (${queue.size}) · Use as setas para reordenar",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+
+        LazyColumn(
+            contentPadding = PaddingValues(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            itemsIndexed(queue, key = { idx, track -> "${track.id}_$idx" }) { index, track ->
+                val isCurrent = index == currentIndex
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isCurrent) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(index) }
                 ) {
-                    ArtworkImage(
-                        uri = track.albumArtUri,
-                        contentDescription = track.album,
-                        cornerRadius = 8.dp,
-                        modifier = Modifier.size(42.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ArtworkImage(
+                            uri = track.albumArtUri,
+                            trackUri = track.uri,
+                            contentDescription = track.album,
+                            cornerRadius = 8.dp,
+                            modifier = Modifier.size(40.dp)
                         )
-                        Text(
-                            text = track.artist,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (!isCurrent) {
-                        IconButton(onClick = { onRemove(index) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Remover da fila",
-                                modifier = Modifier.size(18.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Album,
-                            contentDescription = "Tocando",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
+
+                        // Reorder controls
+                        IconButton(
+                            onClick = { onMove(index, index - 1) },
+                            enabled = index > 0,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = "Mover para cima",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onMove(index, index + 1) },
+                            enabled = index < queue.lastIndex,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Mover para baixo",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        if (!isCurrent) {
+                            IconButton(
+                                onClick = { onRemove(index) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Remover da fila",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Album,
+                                contentDescription = "Tocando",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp)
+                                    .size(20.dp)
+                            )
+                        }
                     }
                 }
             }

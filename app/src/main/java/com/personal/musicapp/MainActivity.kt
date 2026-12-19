@@ -1,6 +1,7 @@
 package com.personal.musicapp
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -32,7 +33,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val preferences by viewModel.userPreferences.collectAsStateWithLifecycle()
-            val dynamicAlbumColor by viewModel.extractedAlbumColor.collectAsStateWithLifecycle()
+            val extractedPalette by viewModel.extractedPalette.collectAsStateWithLifecycle()
 
             val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 Manifest.permission.READ_MEDIA_AUDIO
@@ -66,14 +67,28 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val lyricsFolderLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocumentTree()
+            ) { treeUri ->
+                if (treeUri != null) {
+                    runCatching {
+                        contentResolver.takePersistableUriPermission(
+                            treeUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                    viewModel.setLyricsTreeUri(treeUri.toString())
+                }
+            }
+
             LaunchedEffect(hasAudioPermission) {
                 if (hasAudioPermission) {
                     viewModel.scanLibrary()
                 }
             }
 
-            val accentSeed = if (preferences.useDynamicAlbumColors && dynamicAlbumColor != null) {
-                dynamicAlbumColor!!
+            val accentSeed = if (preferences.useDynamicAlbumColors && extractedPalette != null) {
+                extractedPalette!!.accent
             } else {
                 Color(preferences.accentColorArgb)
             }
@@ -85,7 +100,8 @@ class MainActivity : ComponentActivity() {
                 AppNavigation(
                     viewModel = viewModel,
                     hasAudioPermission = hasAudioPermission,
-                    onRequestPermission = { permissionLauncher.launch(permissionsToRequest) }
+                    onRequestPermission = { permissionLauncher.launch(permissionsToRequest) },
+                    onPickLyricsFolder = { lyricsFolderLauncher.launch(null) }
                 )
             }
         }

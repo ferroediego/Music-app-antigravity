@@ -29,8 +29,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personal.musicapp.ui.MainViewModel
 import com.personal.musicapp.ui.games.GamesScreen
@@ -45,7 +46,7 @@ private enum class AppDestination(
     val label: String,
     val icon: ImageVector
 ) {
-    LIBRARY("Músicas", Icons.Rounded.LibraryMusic),
+    LIBRARY("Biblioteca", Icons.Rounded.LibraryMusic),
     LAB("Lab", Icons.Rounded.GraphicEq),
     MOOD("Humor", Icons.Rounded.Mood),
     GAMES("Jogos", Icons.Rounded.SportsEsports),
@@ -57,11 +58,13 @@ private enum class AppDestination(
 fun AppNavigation(
     viewModel: MainViewModel,
     hasAudioPermission: Boolean,
-    onRequestPermission: () -> Unit
+    onRequestPermission: () -> Unit,
+    onPickLyricsFolder: () -> Unit
 ) {
     val libraryState by viewModel.libraryState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val preferences by viewModel.userPreferences.collectAsStateWithLifecycle()
+    val extractedPalette by viewModel.extractedPalette.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.LIBRARY) }
     var isPlayerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -100,9 +103,10 @@ fun AppNavigation(
                                 label = {
                                     Text(
                                         text = dest.label,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Clip
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 alwaysShowLabel = true
@@ -127,6 +131,7 @@ fun AppNavigation(
                     onPlayQueue = viewModel::playTracks,
                     onToggleFavorite = viewModel::toggleFavorite,
                     onCreatePlaylist = viewModel::createPlaylist,
+                    onRenamePlaylist = viewModel::renamePlaylist,
                     onDeletePlaylist = viewModel::deletePlaylist,
                     onAddTrackToPlaylist = viewModel::addTrackToPlaylist,
                     onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
@@ -155,6 +160,7 @@ fun AppNavigation(
                     onSelectAccentColor = viewModel::setAccentColor,
                     onToggleDailyCheckIn = viewModel::setDailyCheckInEnabled,
                     onSelectGameFps = viewModel::setGameTargetFps,
+                    onPickLyricsFolder = onPickLyricsFolder,
                     modifier = contentModifier
                 )
             }
@@ -168,7 +174,9 @@ fun AppNavigation(
             val currentId = playbackState.currentTrack?.id
             PlayerScreen(
                 playbackState = playbackState,
+                paletteTintColor = extractedPalette?.backgroundTint,
                 isFavorite = currentId != null && currentId in libraryState.favoriteIds,
+                hasLyricsFolderPermission = !preferences.lyricsTreeUri.isNullOrBlank(),
                 onCollapse = { isPlayerExpanded = false },
                 onTogglePlayPause = { viewModel.playerController.togglePlayPause() },
                 onSkipNext = { viewModel.playerController.skipNext() },
@@ -180,8 +188,13 @@ fun AppNavigation(
                 onSetLoopA = { viewModel.playerController.setLoopPointA() },
                 onSetLoopB = { viewModel.playerController.setLoopPointB() },
                 onClearLoopAB = { viewModel.playerController.clearLoopAB() },
+                onStartSleepTimer = { viewModel.playerController.startSleepTimer(it) },
+                onStartSleepTimerEndOfTrack = { viewModel.playerController.startSleepTimerEndOfTrack() },
+                onCancelSleepTimer = { viewModel.playerController.cancelSleepTimer() },
                 onPlayQueueIndex = { viewModel.playerController.playTrackAtQueueIndex(it) },
-                onRemoveFromQueue = { viewModel.playerController.removeFromQueue(it) }
+                onMoveQueueItem = { from, to -> viewModel.playerController.moveQueueItem(from, to) },
+                onRemoveFromQueue = { viewModel.playerController.removeFromQueue(it) },
+                onPickLyricsFolder = onPickLyricsFolder
             )
         }
     }
