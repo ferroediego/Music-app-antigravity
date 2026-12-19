@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -118,6 +120,7 @@ fun PlayerScreen(
     isFavorite: Boolean,
     trackMoods: Set<MoodCategory>,
     hasActiveDsp: Boolean,
+    hasSpeedAutomation: Boolean,
     hasLyricsFolderPermission: Boolean,
     onCollapse: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -130,6 +133,8 @@ fun PlayerScreen(
     onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
     onOpenAddToPlaylist: (Track) -> Unit,
+    onOpenSpeedAutomation: (Track) -> Unit,
+    onOpenExportTrack: (Track) -> Unit,
     onSetLoopA: () -> Unit,
     onSetLoopB: () -> Unit,
     onClearLoopAB: () -> Unit,
@@ -475,6 +480,27 @@ fun PlayerScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     showLoopBar = !showLoopBar
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (hasSpeedAutomation) "Velocidade por Trechos (Ativa)"
+                                        else "Velocidade por Trechos (Timeline)"
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Timeline, contentDescription = null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onOpenSpeedAutomation(track)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Exportar versão modificada") },
+                                leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onOpenExportTrack(track)
                                 }
                             )
                             DropdownMenuItem(

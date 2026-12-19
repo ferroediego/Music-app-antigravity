@@ -1,6 +1,7 @@
 package com.personal.musicapp.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,18 +18,23 @@ import com.personal.musicapp.data.local.PlaylistEntity
 import com.personal.musicapp.data.local.PlaylistTrackCrossRef
 import com.personal.musicapp.data.local.TrackMetaEntity
 import com.personal.musicapp.data.local.TrackMetadataOverrideEntity
+import com.personal.musicapp.data.local.TrackMoodCrossRef
+import com.personal.musicapp.data.local.TrackSpeedAutomationEntity
 import com.personal.musicapp.data.model.AlbumGroup
 import com.personal.musicapp.data.model.ArtistGroup
 import com.personal.musicapp.data.model.FolderGroup
 import com.personal.musicapp.data.model.MoodCategory
+import com.personal.musicapp.data.model.SpeedAutomationSerializer
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.data.model.TrackSortOrder
 import com.personal.musicapp.data.model.TrackSorter
+import com.personal.musicapp.data.model.TrackSpeedAutomation
 import com.personal.musicapp.data.prefs.GameQualityMode
 import com.personal.musicapp.data.prefs.ThemeMode
 import com.personal.musicapp.data.prefs.UserPreferences
 import com.personal.musicapp.ui.theme.ColorExtractor
 import com.personal.musicapp.ui.theme.ExtractedPalette
+import com.personal.musicapp.widget.MusicWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +45,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 @Immutable
@@ -87,6 +94,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList()
+        )
+
+    val speedAutomations: StateFlow<Map<Long, TrackSpeedAutomation>> = dao.observeAllSpeedAutomations()
+        .map { entities ->
+            entities.associate { entity ->
+                entity.trackId to TrackSpeedAutomation(
+                    trackId = entity.trackId,
+                    enabled = entity.enabled,
+                    segments = SpeedAutomationSerializer.deserialize(entity.segmentsSerialized)
+                )
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap()
         )
 
     val userPreferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow.stateIn(
@@ -295,6 +318,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     playerController.onFadeSettingsChanged()
                 }
         }
+
+        // Sync persisted Ambient Master Volume (0..1.5f)
+        viewModelScope.launch {
+            userPreferences
+                .map { it.ambientMasterVolume }
+                .distinctUntilChanged()
+                .collect { masterVol ->
+                    audioLabEngine.setAmbientMasterVolume(masterVol)
+                }
+        }
+
+        // Feed Room Speed Automations to PlayerController in real time
+        viewModelScope.launch {
+            speedAutomations.collect { map ->
+                playerController.updateSpeedAutomations(map)
+            }
+        }
+
+        // Event-driven Home Screen widget refresh hook
+        playerController.onPlaybackEventForWidgets = {
+            MusicWidgetUpdater.updateAllWidgets(app)
+        }
     }
 
     fun scanLibrary() {
@@ -307,6 +352,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun rescanAndPlayExportedUri(exportedUri: Uri, fallbackTitle: String) {
+        viewModelScope.launch {
+            _isScanning.value = true
+            val found = withContext(Dispatchers.IO) { scanner.scanAudioFiles() }
+            _scannedTracks.value = found
+            _isScanning.value = false
+
+            val matchedIndex = found.indexOfFirst { it.uri == exportedUri }
+                .takeIf { it >= 0 }
+                ?: found.indexOfFirst { it.title.equals(fallbackTitle, ignoreCase = true) }
+            if (matchedIndex >= 0) {
+                playerController.playQueue(found, matchedIndex)
+            }
+        }
+    }
+
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
     }
@@ -315,9 +376,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playerController.playQueue(tracks, startIndex)
     }
 
+    fun appendTracksToQueue(tracks: List<Track>) {
+        playerController.appendTracksToQueue(tracks)
+    }
+
     fun toggleFavorite(trackId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             dao.toggleFavorite(trackId)
+            MusicWidgetUpdater.updateAllWidgetsNow(app)
+        }
+    }
+
+    fun markFavoritesBatch(trackIds: List<Long>) {
+        if (trackIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.markFavoritesBatch(trackIds)
+            MusicWidgetUpdater.updateAllWidgetsNow(app)
         }
     }
 
@@ -370,6 +444,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun addTracksToPlaylistBatch(playlistId: Long, trackIds: List<Long>) {
+        if (trackIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.addTracksToPlaylistBatch(playlistId, trackIds)
+        }
+    }
+
     fun removeTrackFromPlaylist(playlistId: Long, trackId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             dao.removeTrackFromPlaylist(playlistId, trackId)
@@ -385,6 +466,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 valence = mood.valence,
                 arousal = mood.arousal
             )
+            MusicWidgetUpdater.updateAllWidgetsNow(app)
+        }
+    }
+
+    fun tagTracksMoodBatch(trackIds: List<Long>, mood: MoodCategory) {
+        if (trackIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val refs = trackIds.distinct().map { id ->
+                TrackMoodCrossRef(
+                    trackId = id,
+                    moodKey = mood.key,
+                    valence = mood.valence,
+                    arousal = mood.arousal
+                )
+            }
+            dao.upsertTrackMoodsBatch(refs)
+            MusicWidgetUpdater.updateAllWidgetsNow(app)
         }
     }
 
@@ -430,9 +528,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // --- Track Speed Automation Timelines ---
+    fun saveSpeedAutomation(automation: TrackSpeedAutomation) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSpeedAutomation(
+                TrackSpeedAutomationEntity(
+                    trackId = automation.trackId,
+                    enabled = automation.enabled,
+                    segmentsSerialized = SpeedAutomationSerializer.serialize(automation.segments),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun deleteSpeedAutomation(trackId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteSpeedAutomation(trackId)
+        }
+    }
+
     // --- DSP Lab Controls & Custom Presets ---
-    fun applyDspPreset(preset: DspPreset) = audioLabEngine.applyPreset(preset)
-    fun applyCustomDspPreset(preset: CustomDspPresetEntity) = audioLabEngine.applyCustomPreset(preset)
+    fun applyDspPreset(preset: DspPreset) {
+        audioLabEngine.applyPreset(preset)
+        MusicWidgetUpdater.updateAllWidgets(app)
+    }
+
+    fun applyCustomDspPreset(preset: CustomDspPresetEntity) {
+        audioLabEngine.applyCustomPreset(preset)
+        viewModelScope.launch { prefsRepo.setAmbientMasterVolume(preset.ambientMasterVolume) }
+        MusicWidgetUpdater.updateAllWidgets(app)
+    }
 
     fun saveCurrentAsCustomPreset(name: String) {
         val clean = name.trim()
@@ -441,6 +567,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val newId = dao.insertCustomDspPreset(entity)
             audioLabEngine.applyCustomPreset(entity.copy(id = newId))
+            MusicWidgetUpdater.updateAllWidgetsNow(app)
         }
     }
 
@@ -474,9 +601,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDspEqEnabled(enabled: Boolean) = audioLabEngine.setEqEnabled(enabled)
     fun setDspEqBand(index: Short, levelMb: Short) = audioLabEngine.setEqBandLevel(index, levelMb)
     fun resetDspEq() = audioLabEngine.resetEqFlat()
-    fun setAudio8DEnabled(enabled: Boolean) = audioLabEngine.setAudio8DEnabled(enabled)
+    fun setAudio8DEnabled(enabled: Boolean) {
+        audioLabEngine.setAudio8DEnabled(enabled)
+        MusicWidgetUpdater.updateAllWidgets(app)
+    }
     fun setAudio8DRotationHz(hz: Float) = audioLabEngine.setAudio8DRotationHz(hz)
     fun setAmbientVolume(layer: AmbientLayer, volume: Float) = audioLabEngine.setAmbientVolume(layer, volume)
+
+    fun setAmbientMasterVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1.5f)
+        audioLabEngine.setAmbientMasterVolume(clamped)
+        viewModelScope.launch { prefsRepo.setAmbientMasterVolume(clamped) }
+    }
+
+    fun stepAmbientVolume(layer: AmbientLayer, delta: Float) {
+        val current = dspState.value.ambientVolumes[layer] ?: 0f
+        audioLabEngine.setAmbientVolume(layer, (current + delta).coerceIn(0f, 1f))
+    }
+
+    fun toggleAmbientMute(layer: AmbientLayer) = audioLabEngine.toggleAmbientMute(layer)
+
+    fun resetAllAmbient() {
+        audioLabEngine.resetAllAmbient()
+        viewModelScope.launch { prefsRepo.setAmbientMasterVolume(1.0f) }
+    }
 
     fun setFadeOutSeconds(seconds: Int) {
         audioLabEngine.setFadeOutSeconds(seconds)
@@ -492,7 +640,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- User Preferences ---
     fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { prefsRepo.setThemeMode(mode) }
+        viewModelScope.launch {
+            prefsRepo.setThemeMode(mode)
+            MusicWidgetUpdater.updateAllWidgets(app)
+        }
     }
 
     fun setUseDynamicAlbumColors(enabled: Boolean) {
@@ -500,11 +651,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAccentColor(argb: Long) {
-        viewModelScope.launch { prefsRepo.setAccentColor(argb) }
+        viewModelScope.launch {
+            prefsRepo.setAccentColor(argb)
+            MusicWidgetUpdater.updateAllWidgets(app)
+        }
     }
 
     fun setDailyCheckInEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setDailyCheckInEnabled(enabled) }
+    }
+
+    fun setLockScreenPickerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setLockScreenPickerEnabled(enabled)
+            if (!enabled) {
+                prefsRepo.setLockScreenAutoOpenOnScreenOn(false)
+            }
+        }
+    }
+
+    fun setLockScreenAutoOpenOnScreenOn(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setLockScreenAutoOpenOnScreenOn(enabled) }
     }
 
     fun setGameTargetFps(fps: Int) {

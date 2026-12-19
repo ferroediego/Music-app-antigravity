@@ -22,18 +22,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personal.musicapp.ui.MainViewModel
 import com.personal.musicapp.ui.navigation.AppNavigation
 import com.personal.musicapp.ui.theme.PersonalMusicTheme
+import com.personal.musicapp.widget.WidgetContracts
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val pendingNavigationDest = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleNavigationIntent(intent)
 
         setContent {
             val preferences by viewModel.userPreferences.collectAsStateWithLifecycle()
             val extractedPalette by viewModel.extractedPalette.collectAsStateWithLifecycle()
+            val navDest by pendingNavigationDest.collectAsStateWithLifecycle()
 
             val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 Manifest.permission.READ_MEDIA_AUDIO
@@ -100,10 +105,26 @@ class MainActivity : ComponentActivity() {
                 AppNavigation(
                     viewModel = viewModel,
                     hasAudioPermission = hasAudioPermission,
+                    pendingExternalDestination = navDest,
+                    onConsumeExternalDestination = { pendingNavigationDest.value = null },
                     onRequestPermission = { permissionLauncher.launch(permissionsToRequest) },
                     onPickLyricsFolder = { lyricsFolderLauncher.launch(null) }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNavigationIntent(intent)
+    }
+
+    private fun handleNavigationIntent(intent: Intent?) {
+        val dest = intent?.getStringExtra(WidgetContracts.EXTRA_OPEN_DESTINATION)
+        if (!dest.isNullOrBlank()) {
+            pendingNavigationDest.value = dest
+            intent.removeExtra(WidgetContracts.EXTRA_OPEN_DESTINATION)
         }
     }
 }

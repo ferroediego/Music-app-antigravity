@@ -166,7 +166,8 @@ object StatsAggregator {
         periodType: StatsPeriodType,
         periodOffset: Int = 0,
         nowDate: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        trackDurationsById: Map<Long, Long> = emptyMap()
     ): StatsSnapshot {
         val range = resolvePeriodRange(periodType, periodOffset, nowDate, zoneId)
         val filteredHistory = allHistory.filter { entry ->
@@ -174,24 +175,33 @@ object StatsAggregator {
         }
 
         val totalPlays = filteredHistory.size
-        val totalListenedMs = filteredHistory.sumOf { it.durationListenedMs.coerceAtLeast(0L) }
+        val effectiveDurationOf: (PlayHistoryEntity) -> Long = { entry ->
+            val trackDur = tracksById[entry.trackId]?.durationMs
+                ?: trackDurationsById[entry.trackId]
+                ?: 0L
+            if (trackDur > 0L) trackDur else entry.durationListenedMs.coerceAtLeast(0L)
+        }
+        val totalListenedMs = filteredHistory.sumOf(effectiveDurationOf)
 
         // Group by trackId
         val groupedTracks = filteredHistory.groupBy { it.trackId }
         val rankedTracks = groupedTracks.map { (trackId, entries) ->
             val track = tracksById[trackId]
             val latest = entries.first()
+            val fullDurationMs = (track?.durationMs ?: trackDurationsById[trackId])
+                ?.takeIf { it > 0L }
+                ?: latest.durationListenedMs
             TrackStatItem(
                 trackId = trackId,
                 title = track?.title ?: latest.trackTitle,
                 artist = track?.artist ?: latest.trackArtist,
                 album = track?.album ?: "",
-                durationMs = track?.durationMs ?: latest.durationListenedMs,
+                durationMs = fullDurationMs,
                 albumArtUri = track?.albumArtUri,
                 trackUri = track?.uri,
                 track = track,
                 playCount = entries.size,
-                totalListenedMs = entries.sumOf { it.durationListenedMs.coerceAtLeast(0L) }
+                totalListenedMs = entries.sumOf(effectiveDurationOf)
             )
         }.sortedWith(
             compareByDescending<TrackStatItem> { it.playCount }
@@ -221,7 +231,7 @@ object StatsAggregator {
                 sampleTrackUri = firstTrack?.uri,
                 playCount = entries.size,
                 percentage = pct,
-                totalListenedMs = entries.sumOf { it.durationListenedMs.coerceAtLeast(0L) },
+                totalListenedMs = entries.sumOf(effectiveDurationOf),
                 tracks = artistTracks
             )
         }.sortedWith(

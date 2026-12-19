@@ -20,5 +20,19 @@ App pessoal nativo para Android desenvolvido em **Kotlin + Jetpack Compose + Mat
 - **Informações Completas da Música (`i`) + Edição Local de Tags**: Extração técnica via `MediaMetadataRetriever` e `MediaExtractor` em `Dispatchers.IO` (com `release()` em `finally` e canais formatados sem valores negativos), capa ampliável, datas convertidas de segundos para ms, limpeza de histórico da faixa e edição local segura no Room (`TrackMetadataOverrideEntity`).
 - **Ordenação Automática & Ajustes**: 9 critérios de ordenação persistidos no DataStore, 8 cores de destaque minimalistas, temas `Claro`/`Escuro`/`AMOLED`, Check-in Diário e controles de desempenho (`30/60 FPS` e Qualidade 3D `Leve`/`Equilibrada`).
 
-### Fase 4 (Próxima Etapa)
-- **Experiências / Jogos Offline**: WebView com ciclo de vida otimizado de RAM rodando `flower_field`, `endless_road`, `flappy` e `zen_bubbles` (`three.min.js` já empacotado).
+### Fase 3.5 (Completa — Stats Corrigidas, Exportação Offline, Timeline, Remix, Widgets, Tela de Bloqueio & Lote)
+- **Estatísticas (Tempo Total Corrigido Retroativamente):** Mantém a regra dos 50% para validar reproduções, mas soma a **duração completa da música** (`track.durationMs`) para cada reprodução válida no resumo e no Card Compartilhável (com fallback seguro se o arquivo foi deletado).
+- **Camadas de Som Ambiente Aprimoradas:** Botões rápidos `-`/`+` (5%), mute/desmute no ícone com memória de volume, slider **Volume geral dos ambientes (`0%–150%`)** com `LoudnessEnhancer` seguro acima de 100%, botão **Zerar tudo** e persistência no DataStore e nos presets manuais (Room v4 `MIGRATION_3_4`).
+- **Exportação de Música Modificada (100% Offline):** Pipeline em streaming (`MediaExtractor` → `MediaCodec` → normalização 44.1 kHz estéreo → `SonicAudioProcessor` → `Audio8DProcessor` → reverb algorítmico → mix de ambientes → AAC `M4A` 128/192/256 kbps ou `WAV`) salvando em `Music/PulseMusic Exports/` via `MediaStore` (`IS_PENDING`).
+- **Automação de Velocidade e Tom por Trechos (Timeline):** Editor visual de blocos na linha do tempo com transições instantâneas ou suaves (`0.5s–2s`), execução em tempo real com throttle `>= 90ms` e suporte completo na exportação offline.
+- **Estúdio de Remix (Juntar Músicas):** Unir 2+ faixas com recorte individual (`Início/Fim`), velocidade/tom, volume, crossfade (`0s–8s`), prévia ao vivo e exportação em streaming M4A/WAV.
+- **Widgets na Tela Inicial (4×1 Compacto & 4×2 Expandido):** Atualização 100% por eventos, capas reduzidas (`160×160` `RGB_565`) e respeito ao tema/cor de destaque.
+- **Otimização para Tela de Bloqueio (Android 14 / One UI):** Notificação `VISIBILITY_PUBLIC` com ações `Favoritar`, `Aleatório` e `Trocar música`, `C.WAKE_MODE_LOCAL` + `WAKE_LOCK`, e `LockScreenPlayerActivity` opcional (ativada em Ajustes, sem desbloquear o aparelho).
+- **Seleção Múltipla em Lote:** Long-press ou botão Selecionar em Músicas, Pastas, Álbuns, Artistas, Playlists e Stats com ações em lote (`Playlist`, `Humor`, `Fila`, `Tocar`, `Favoritar`).
+
+### Fase 4 & Roadmap Futuro
+- **Fase 4 (Próxima Etapa):** Experiências / Jogos Offline via WebView com ciclo de vida otimizado de RAM (`flower_field`, `endless_road`, `flappy`, `zen_bubbles`).
+- **Ideias Planejadas (Fase 5 — 100% Offline):**
+  - **Backup & Restauração `.json`:** Exportar/importar playlists, favoritos, presets DSP, humores, timelines e histórico.
+  - **Playlists Inteligentes (Smart Rules):** Listas automáticas por critérios combinados (ex.: mais tocadas do mês + humor específico).
+  - **Visualizador de Áudio Reativo (Canvas 60 FPS):** Espectro/ondas minimalistas no Player com modo economia para Snapdragon 680.

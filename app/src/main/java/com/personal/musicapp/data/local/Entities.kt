@@ -1,5 +1,6 @@
 package com.personal.musicapp.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -103,6 +104,8 @@ data class CustomDspPresetEntity(
     val windVolume: Float = 0f,
     val fireplaceVolume: Float = 0f,
     val vinylVolume: Float = 0f,
+    @ColumnInfo(defaultValue = "1.0")
+    val ambientMasterVolume: Float = 1.0f,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -120,5 +123,13 @@ data class TrackMetadataOverrideEntity(
     val discNumber: String? = null,
     val year: String? = null,
     val comment: String? = null,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "track_speed_automations")
+data class TrackSpeedAutomationEntity(
+    @PrimaryKey val trackId: Long,
+    val enabled: Boolean = true,
+    val segmentsSerialized: String = "",
     val updatedAt: Long = System.currentTimeMillis()
 )

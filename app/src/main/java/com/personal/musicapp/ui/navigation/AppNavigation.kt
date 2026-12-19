@@ -1,5 +1,6 @@
 package com.personal.musicapp.ui.navigation
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -24,6 +25,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,16 +33,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personal.musicapp.audio.ReverbLevel
 import com.personal.musicapp.data.model.Track
+import com.personal.musicapp.data.model.TrackSpeedAutomation
 import com.personal.musicapp.ui.MainViewModel
+import com.personal.musicapp.ui.components.BatchAddToPlaylistDialog
+import com.personal.musicapp.ui.components.BatchMoodTagDialog
 import com.personal.musicapp.ui.components.FullTrackInfoDialog
 import com.personal.musicapp.ui.games.GamesScreen
+import com.personal.musicapp.ui.lab.ExportPresetSeed
+import com.personal.musicapp.ui.lab.ExportTrackDialog
 import com.personal.musicapp.ui.lab.LabScreen
+import com.personal.musicapp.ui.lab.RemixStudioDialog
+import com.personal.musicapp.ui.lab.SpeedAutomationDialog
 import com.personal.musicapp.ui.library.AddToPlaylistDialog
 import com.personal.musicapp.ui.library.LibraryScreen
 import com.personal.musicapp.ui.library.PlaylistNameDialog
@@ -50,6 +60,7 @@ import com.personal.musicapp.ui.mood.TrackMoodTagDialog
 import com.personal.musicapp.ui.player.PlayerScreen
 import com.personal.musicapp.ui.settings.SettingsScreen
 import com.personal.musicapp.ui.stats.StatsScreen
+import com.personal.musicapp.widget.WidgetContracts
 
 private enum class AppDestination(
     val label: String,
@@ -63,17 +74,27 @@ private enum class AppDestination(
     SETTINGS("Ajustes", Icons.Rounded.Settings)
 }
 
+private data class ExportDialogRequest(
+    val track: Track,
+    val seed: ExportPresetSeed,
+    val speedAutomation: TrackSpeedAutomation?
+)
+
 @Composable
 fun AppNavigation(
     viewModel: MainViewModel,
     hasAudioPermission: Boolean,
+    pendingExternalDestination: String?,
+    onConsumeExternalDestination: () -> Unit,
     onRequestPermission: () -> Unit,
     onPickLyricsFolder: () -> Unit
 ) {
+    val context = LocalContext.current
     val libraryState by viewModel.libraryState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val dspState by viewModel.dspState.collectAsStateWithLifecycle()
     val customPresets by viewModel.customDspPresets.collectAsStateWithLifecycle()
+    val speedAutomations by viewModel.speedAutomations.collectAsStateWithLifecycle()
     val preferences by viewModel.userPreferences.collectAsStateWithLifecycle()
     val extractedPalette by viewModel.extractedPalette.collectAsStateWithLifecycle()
     val shouldPromptDailyCheckIn by viewModel.shouldPromptDailyCheckIn.collectAsStateWithLifecycle()
@@ -81,17 +102,68 @@ fun AppNavigation(
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.LIBRARY) }
     var isPlayerExpanded by rememberSaveable { mutableStateOf(false) }
 
-    // Shared modal states accessible from Player, Library, Mood, and Stats tabs
+    // Shared modal states accessible from Player, Library, Lab, Mood, and Stats tabs
     var trackForInfoDialogId by remember { mutableStateOf<Long?>(null) }
     var trackForMoodTagger by remember { mutableStateOf<Track?>(null) }
     var trackForAddToPlaylist by remember { mutableStateOf<Track?>(null) }
     var showCreatePlaylistForTrack by remember { mutableStateOf(false) }
     var showManualCheckIn by remember { mutableStateOf(false) }
 
+    // Phase 3.5 modal states: Export, Speed Timeline, Remix Studio, and Multi-Select Batch dialogs
+    var exportRequest by remember { mutableStateOf<ExportDialogRequest?>(null) }
+    var trackForSpeedAutomation by remember { mutableStateOf<Track?>(null) }
+    var showRemixStudio by remember { mutableStateOf(false) }
+    var batchTracksForPlaylist by remember { mutableStateOf<List<Track>?>(null) }
+    var batchTracksForMood by remember { mutableStateOf<List<Track>?>(null) }
+
+    // Handle external deep-links from Home Screen widgets or Lock Screen notification
+    LaunchedEffect(pendingExternalDestination) {
+        when (pendingExternalDestination) {
+            WidgetContracts.DEST_PLAYER -> {
+                if (playbackState.currentTrack != null) {
+                    isPlayerExpanded = true
+                }
+                onConsumeExternalDestination()
+            }
+            WidgetContracts.DEST_MOOD -> {
+                isPlayerExpanded = false
+                currentTab = AppDestination.MOOD
+                onConsumeExternalDestination()
+            }
+            WidgetContracts.DEST_LAB -> {
+                isPlayerExpanded = false
+                currentTab = AppDestination.LAB
+                onConsumeExternalDestination()
+            }
+        }
+    }
+
     val playAndOpenPlayer: (List<Track>, Int) -> Unit = { tracks, index ->
         if (tracks.isNotEmpty()) {
             viewModel.playTracks(tracks, index)
             isPlayerExpanded = true
+        }
+    }
+
+    val onBatchAddToQueueWithToast: (List<Track>) -> Unit = { tracks ->
+        if (tracks.isNotEmpty()) {
+            viewModel.appendTracksToQueue(tracks)
+            Toast.makeText(
+                context,
+                "${tracks.size} música(s) adicionada(s) à fila",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val onBatchMarkFavoritesWithToast: (List<Track>) -> Unit = { tracks ->
+        if (tracks.isNotEmpty()) {
+            viewModel.markFavoritesBatch(tracks.map { it.id })
+            Toast.makeText(
+                context,
+                "${tracks.size} música(s) marcada(s) como favorita(s)",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -169,6 +241,10 @@ fun AppNavigation(
                     onOpenTrackInfo = { trackForInfoDialogId = it.id },
                     onOpenMoodTagger = { trackForMoodTagger = it },
                     onOpenAddToPlaylist = { trackForAddToPlaylist = it },
+                    onBatchAddToPlaylist = { if (it.isNotEmpty()) batchTracksForPlaylist = it },
+                    onBatchTagMood = { if (it.isNotEmpty()) batchTracksForMood = it },
+                    onBatchAddToQueue = onBatchAddToQueueWithToast,
+                    onBatchMarkFavorites = onBatchMarkFavoritesWithToast,
                     onCreatePlaylist = viewModel::createPlaylist,
                     onRenamePlaylist = viewModel::renamePlaylist,
                     onDeletePlaylist = viewModel::deletePlaylist,
@@ -176,29 +252,63 @@ fun AppNavigation(
                     modifier = contentModifier
                 )
 
-                AppDestination.LAB -> LabScreen(
-                    dspState = dspState,
-                    customPresets = customPresets,
-                    onApplyPreset = viewModel::applyDspPreset,
-                    onApplyCustomPreset = viewModel::applyCustomDspPreset,
-                    onSaveCustomPreset = viewModel::saveCurrentAsCustomPreset,
-                    onRenameCustomPreset = viewModel::renameCustomDspPreset,
-                    onOverwriteCustomPreset = viewModel::overwriteCustomDspPreset,
-                    onDeleteCustomPreset = viewModel::deleteCustomDspPreset,
-                    onSpeedChange = viewModel::setDspSpeed,
-                    onPitchChange = viewModel::setDspPitch,
-                    onToggleLinkSpeedPitch = viewModel::setDspLinkSpeedPitch,
-                    onSelectReverb = viewModel::setDspReverb,
-                    onToggleEq = viewModel::setDspEqEnabled,
-                    onEqBandChange = viewModel::setDspEqBand,
-                    onResetEq = viewModel::resetDspEq,
-                    onToggleAudio8D = viewModel::setAudio8DEnabled,
-                    onAudio8DRotationChange = viewModel::setAudio8DRotationHz,
-                    onAmbientVolumeChange = viewModel::setAmbientVolume,
-                    onFadeOutChange = viewModel::setFadeOutSeconds,
-                    onFadeInChange = viewModel::setFadeInSeconds,
-                    modifier = contentModifier
-                )
+                AppDestination.LAB -> {
+                    val activeTrack = playbackState.currentTrack
+                    val activeAutomation = activeTrack?.let { speedAutomations[it.id] }
+                    LabScreen(
+                        dspState = dspState,
+                        customPresets = customPresets,
+                        currentTrack = activeTrack,
+                        currentTrackAutomation = activeAutomation,
+                        onApplyPreset = viewModel::applyDspPreset,
+                        onApplyCustomPreset = viewModel::applyCustomDspPreset,
+                        onSaveCustomPreset = viewModel::saveCurrentAsCustomPreset,
+                        onRenameCustomPreset = viewModel::renameCustomDspPreset,
+                        onOverwriteCustomPreset = viewModel::overwriteCustomDspPreset,
+                        onDeleteCustomPreset = viewModel::deleteCustomDspPreset,
+                        onExportWithCustomPreset = { preset ->
+                            if (activeTrack != null) {
+                                exportRequest = ExportDialogRequest(
+                                    track = activeTrack,
+                                    seed = ExportPresetSeed.fromCustomPreset(preset),
+                                    speedAutomation = null
+                                )
+                            }
+                        },
+                        onOpenExportCurrentTrack = {
+                            if (activeTrack != null) {
+                                exportRequest = ExportDialogRequest(
+                                    track = activeTrack,
+                                    seed = ExportPresetSeed.fromDspState(dspState),
+                                    speedAutomation = activeAutomation
+                                )
+                            }
+                        },
+                        onOpenSpeedAutomation = {
+                            if (activeTrack != null) {
+                                trackForSpeedAutomation = activeTrack
+                            }
+                        },
+                        onOpenRemixStudio = { showRemixStudio = true },
+                        onSpeedChange = viewModel::setDspSpeed,
+                        onPitchChange = viewModel::setDspPitch,
+                        onToggleLinkSpeedPitch = viewModel::setDspLinkSpeedPitch,
+                        onSelectReverb = viewModel::setDspReverb,
+                        onToggleEq = viewModel::setDspEqEnabled,
+                        onEqBandChange = viewModel::setDspEqBand,
+                        onResetEq = viewModel::resetDspEq,
+                        onToggleAudio8D = viewModel::setAudio8DEnabled,
+                        onAudio8DRotationChange = viewModel::setAudio8DRotationHz,
+                        onAmbientVolumeChange = viewModel::setAmbientVolume,
+                        onAmbientMasterVolumeChange = viewModel::setAmbientMasterVolume,
+                        onStepAmbientVolume = viewModel::stepAmbientVolume,
+                        onToggleAmbientMute = viewModel::toggleAmbientMute,
+                        onResetAllAmbient = viewModel::resetAllAmbient,
+                        onFadeOutChange = viewModel::setFadeOutSeconds,
+                        onFadeInChange = viewModel::setFadeInSeconds,
+                        modifier = contentModifier
+                    )
+                }
 
                 AppDestination.MOOD -> MoodScreen(
                     allTracks = libraryState.allTracks,
@@ -228,6 +338,10 @@ fun AppNavigation(
                     onOpenTrackInfo = { trackForInfoDialogId = it.id },
                     onOpenMoodTagger = { trackForMoodTagger = it },
                     onOpenAddToPlaylist = { trackForAddToPlaylist = it },
+                    onBatchAddToPlaylist = { if (it.isNotEmpty()) batchTracksForPlaylist = it },
+                    onBatchTagMood = { if (it.isNotEmpty()) batchTracksForMood = it },
+                    onBatchAddToQueue = onBatchAddToQueueWithToast,
+                    onBatchMarkFavorites = onBatchMarkFavoritesWithToast,
                     modifier = contentModifier
                 )
 
@@ -237,6 +351,8 @@ fun AppNavigation(
                     onToggleDynamicColors = viewModel::setUseDynamicAlbumColors,
                     onSelectAccentColor = viewModel::setAccentColor,
                     onToggleDailyCheckIn = viewModel::setDailyCheckInEnabled,
+                    onToggleLockScreenPicker = viewModel::setLockScreenPickerEnabled,
+                    onToggleLockScreenAutoOpen = viewModel::setLockScreenAutoOpenOnScreenOn,
                     onSelectGameFps = viewModel::setGameTargetFps,
                     onSelectGameQuality = viewModel::setGameQualityMode,
                     onPickLyricsFolder = onPickLyricsFolder,
@@ -256,12 +372,14 @@ fun AppNavigation(
         ) {
             val currentTrack = playbackState.currentTrack
             val currentId = currentTrack?.id
+            val currentAuto = currentId?.let { speedAutomations[it] }
             PlayerScreen(
                 playbackState = playbackState,
                 paletteTintColor = extractedPalette?.backgroundTint,
                 isFavorite = currentId != null && currentId in libraryState.favoriteIds,
                 trackMoods = currentId?.let { libraryState.trackMoods[it] }.orEmpty(),
                 hasActiveDsp = hasActiveDsp,
+                hasSpeedAutomation = currentAuto?.enabled == true && currentAuto.segments.isNotEmpty(),
                 hasLyricsFolderPermission = !preferences.lyricsTreeUri.isNullOrBlank(),
                 onCollapse = { isPlayerExpanded = false },
                 onTogglePlayPause = { viewModel.playerController.togglePlayPause() },
@@ -274,6 +392,14 @@ fun AppNavigation(
                 onOpenTrackInfo = { trackForInfoDialogId = it.id },
                 onOpenMoodTagger = { trackForMoodTagger = it },
                 onOpenAddToPlaylist = { trackForAddToPlaylist = it },
+                onOpenSpeedAutomation = { trackForSpeedAutomation = it },
+                onOpenExportTrack = { target ->
+                    exportRequest = ExportDialogRequest(
+                        track = target,
+                        seed = ExportPresetSeed.fromDspState(dspState),
+                        speedAutomation = speedAutomations[target.id]
+                    )
+                },
                 onSetLoopA = { viewModel.playerController.setLoopPointA() },
                 onSetLoopB = { viewModel.playerController.setLoopPointB() },
                 onClearLoopAB = { viewModel.playerController.clearLoopAB() },
@@ -336,6 +462,44 @@ fun AppNavigation(
         )
     }
 
+    // Multi-Select Batch Add to Playlist Dialog
+    batchTracksForPlaylist?.let { tracks ->
+        BatchAddToPlaylistDialog(
+            selectedCount = tracks.size,
+            playlists = libraryState.playlists,
+            onSelectPlaylist = { playlistId ->
+                viewModel.addTracksToPlaylistBatch(playlistId, tracks.map { it.id })
+                Toast.makeText(
+                    context,
+                    "${tracks.size} música(s) adicionada(s) à playlist",
+                    Toast.LENGTH_SHORT
+                ).show()
+                batchTracksForPlaylist = null
+            },
+            onCreateNewPlaylist = {
+                showCreatePlaylistForTrack = true
+            },
+            onDismiss = { batchTracksForPlaylist = null }
+        )
+    }
+
+    // Multi-Select Batch Mood Tag Dialog
+    batchTracksForMood?.let { tracks ->
+        BatchMoodTagDialog(
+            selectedCount = tracks.size,
+            onSelectMood = { mood ->
+                viewModel.tagTracksMoodBatch(tracks.map { it.id }, mood)
+                Toast.makeText(
+                    context,
+                    "${tracks.size} música(s) etiquetada(s) como ${mood.label}",
+                    Toast.LENGTH_SHORT
+                ).show()
+                batchTracksForMood = null
+            },
+            onDismiss = { batchTracksForMood = null }
+        )
+    }
+
     if (showCreatePlaylistForTrack) {
         PlaylistNameDialog(
             dialogTitle = "Nova playlist",
@@ -346,6 +510,64 @@ fun AppNavigation(
                 viewModel.createPlaylist(name)
                 showCreatePlaylistForTrack = false
             }
+        )
+    }
+
+    // Offline Modified Track Exporter Dialog
+    exportRequest?.let { req ->
+        ExportTrackDialog(
+            track = req.track,
+            seed = req.seed,
+            speedAutomation = req.speedAutomation,
+            onExportFinished = { viewModel.scanLibrary() },
+            onPlayExportedUri = { uri, title ->
+                exportRequest = null
+                viewModel.rescanAndPlayExportedUri(uri, title)
+                isPlayerExpanded = true
+            },
+            onDismiss = { exportRequest = null }
+        )
+    }
+
+    // Speed & Pitch Automation Timeline Editor Dialog
+    trackForSpeedAutomation?.let { targetTrack ->
+        SpeedAutomationDialog(
+            track = targetTrack,
+            existing = speedAutomations[targetTrack.id],
+            onSave = { automation ->
+                viewModel.saveSpeedAutomation(automation)
+                Toast.makeText(context, "Timeline de velocidade salva", Toast.LENGTH_SHORT).show()
+                trackForSpeedAutomation = null
+            },
+            onExportWithAutomation = { automation ->
+                viewModel.saveSpeedAutomation(automation)
+                trackForSpeedAutomation = null
+                exportRequest = ExportDialogRequest(
+                    track = targetTrack,
+                    seed = ExportPresetSeed.fromDspState(dspState),
+                    speedAutomation = automation
+                )
+            },
+            onDismiss = { trackForSpeedAutomation = null }
+        )
+    }
+
+    // Offline Remix Studio Dialog (Join 2+ Tracks)
+    if (showRemixStudio) {
+        RemixStudioDialog(
+            allTracks = libraryState.allTracks,
+            onPauseMainPlayer = {
+                if (playbackState.isPlaying) {
+                    viewModel.playerController.togglePlayPause()
+                }
+            },
+            onExportFinished = { viewModel.scanLibrary() },
+            onPlayExportedUri = { uri, title ->
+                showRemixStudio = false
+                viewModel.rescanAndPlayExportedUri(uri, title)
+                isPlayerExpanded = true
+            },
+            onDismiss = { showRemixStudio = false }
         )
     }
 

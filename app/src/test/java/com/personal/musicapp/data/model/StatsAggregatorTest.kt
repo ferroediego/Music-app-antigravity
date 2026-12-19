@@ -91,4 +91,56 @@ class StatsAggregatorTest {
         assertEquals(6, all.totalPlayCount)
         assertEquals("0:17:20", StatsAggregator.formatTotalTimeHms(all.totalListenedMs))
     }
+
+    @Test
+    fun sumsFullTrackDurationRetroactivelyAfterFiftyPercentValidationWithDeletedFallback() {
+        // Reproduces the exact user report:
+        // Track 1: RELAX (Light Slowed) = 1:42 (102,000 ms), old play_history saved ~50% (51,000 ms)
+        // Track 2: RELAX = 1:32 (92,000 ms), old play_history saved ~50% (46,000 ms)
+        // Track 3: Deleted track not in library -> falls back to durationListenedMs (60,000 ms)
+        val history = listOf(
+            PlayHistoryEntity(1, 201L, "RELAX (Light Slowed)", "Artist", epochAt(2026, 12, 18), 51_000L),
+            PlayHistoryEntity(2, 202L, "RELAX", "Artist", epochAt(2026, 12, 18), 46_000L)
+        )
+        val durations = mapOf(
+            201L to 102_000L,
+            202L to 92_000L
+        )
+
+        val snapshot = StatsAggregator.aggregate(
+            allHistory = history,
+            tracksById = emptyMap(),
+            trackMoods = emptyMap(),
+            checkIns = emptyList(),
+            periodType = StatsPeriodType.MONTH,
+            periodOffset = 0,
+            nowDate = now,
+            zoneId = zone,
+            trackDurationsById = durations
+        )
+
+        // 1:42 + 1:32 = 3:14 (194,000 ms), NOT 0:01:37 (97,000 ms)
+        assertEquals(194_000L, snapshot.totalListenedMs)
+        assertEquals("0:03:14", StatsAggregator.formatTotalTimeHms(snapshot.totalListenedMs))
+        assertEquals(194_000L, snapshot.rankedArtists.first().totalListenedMs)
+
+        // Fallback test when a track has been deleted from the device
+        val withDeleted = history + PlayHistoryEntity(
+            3, 999L, "Deleted Song", "Other", epochAt(2026, 12, 19), 60_000L
+        )
+        val snapshotWithDeleted = StatsAggregator.aggregate(
+            allHistory = withDeleted,
+            tracksById = emptyMap(),
+            trackMoods = emptyMap(),
+            checkIns = emptyList(),
+            periodType = StatsPeriodType.MONTH,
+            periodOffset = 0,
+            nowDate = now,
+            zoneId = zone,
+            trackDurationsById = durations
+        )
+        // 194,000 + 60,000 = 254,000 ms (0:04:14)
+        assertEquals(254_000L, snapshotWithDeleted.totalListenedMs)
+        assertEquals("0:04:14", StatsAggregator.formatTotalTimeHms(snapshotWithDeleted.totalListenedMs))
+    }
 }

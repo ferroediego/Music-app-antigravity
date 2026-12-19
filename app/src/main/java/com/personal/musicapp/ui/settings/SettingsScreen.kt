@@ -1,5 +1,8 @@
 package com.personal.musicapp.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.FilledTonalButton
@@ -33,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.personal.musicapp.data.prefs.GameQualityMode
 import com.personal.musicapp.data.prefs.ThemeMode
@@ -46,11 +51,14 @@ fun SettingsScreen(
     onToggleDynamicColors: (Boolean) -> Unit,
     onSelectAccentColor: (Long) -> Unit,
     onToggleDailyCheckIn: (Boolean) -> Unit,
+    onToggleLockScreenPicker: (Boolean) -> Unit,
+    onToggleLockScreenAutoOpen: (Boolean) -> Unit,
     onSelectGameFps: (Int) -> Unit,
     onSelectGameQuality: (GameQualityMode) -> Unit,
     onPickLyricsFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -202,7 +210,85 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Performance (Galaxy A23 4G / Snapdragon 680 / 4 GB RAM)
+        // 3. Lock Screen Optimization (Android 14 / Samsung One UI)
+        item {
+            SettingsCard(title = "Tela de Bloqueio") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "Permitir escolher músicas com a tela bloqueada",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Privacidade: exibe sua fila, busca, playlists e humores sobre a tela bloqueada sem desbloquear o celular.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.lockScreenPickerEnabled,
+                        onCheckedChange = onToggleLockScreenPicker
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "Abrir painel ao ligar a tela tocando música",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (preferences.lockScreenPickerEnabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Text(
+                            text = "Na One UI / Android 14, você também pode sempre abrir pelo botão \"Trocar música\" ou tocando na notificação de mídia.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.lockScreenAutoOpenOnScreenOn && preferences.lockScreenPickerEnabled,
+                        enabled = preferences.lockScreenPickerEnabled,
+                        onCheckedChange = onToggleLockScreenAutoOpen
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                FilledTonalButton(
+                    onClick = {
+                        val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                        }
+                        runCatching { context.startActivity(batteryIntent) }
+                            .onFailure { runCatching { context.startActivity(fallbackIntent) } }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BatteryChargingFull,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Otimização de bateria do app")
+                }
+            }
+        }
+
+        // 4. Performance (Galaxy A23 4G / Snapdragon 680 / 4 GB RAM)
         item {
             SettingsCard(title = "Desempenho (Snapdragon 680 · 4 GB RAM)") {
                 Text(
@@ -252,7 +338,7 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Offline Lyrics SAF Helper
+        // 5. Offline Lyrics SAF Helper
         item {
             SettingsCard(title = "Letras Offline (.lrc)") {
                 Text(
@@ -279,11 +365,11 @@ fun SettingsScreen(
         item {
             SettingsCard(title = "Sobre a Build") {
                 Text(
-                    text = "Pulse Music · Fase 3 Completa",
+                    text = "Pulse Music · Fase 3.5",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Media3 ExoPlayer + DSP/8D + Presets Manuais + Stats/Card + Humor 2D · 100% offline · Android 14 (API 34).",
+                    text = "Media3 ExoPlayer + DSP/8D + Exportação Offline + Timeline de Velocidade + Estúdio de Remix + Widgets 4×1/4×2 + Tela de Bloqueio · 100% offline · Android 14 (API 34).",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Pulse Music</string>
+    <string name="widget_compact_desc">Player compacto (4×1) com controles rápidos</string>
+    <string name="widget_expanded_desc">Player expandido (4×2) com Humor, Lab, Favorito e Aleatório</string>
 </resources>

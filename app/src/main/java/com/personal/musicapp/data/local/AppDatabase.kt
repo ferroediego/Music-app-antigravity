@@ -17,9 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MoodCheckInEntity::class,
         PlayHistoryEntity::class,
         CustomDspPresetEntity::class,
-        TrackMetadataOverrideEntity::class
+        TrackMetadataOverrideEntity::class,
+        TrackSpeedAutomationEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -64,10 +65,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /**
-         * Preserves all Phase 1 & Phase 2 data (playlists, favorites, mood tags, check-ins,
-         * and 50%-rule play history) while adding custom_dsp_presets and track_metadata_overrides.
-         */
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -114,6 +111,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds ambientMasterVolume (default 1.0) to custom_dsp_presets and creates
+         * track_speed_automations preserving all Phase 1–3 data.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `custom_dsp_presets` ADD COLUMN `ambientMasterVolume` REAL NOT NULL DEFAULT 1.0"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `track_speed_automations` (
+                        `trackId` INTEGER NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `segmentsSerialized` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -121,7 +141,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "personal_music_app.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

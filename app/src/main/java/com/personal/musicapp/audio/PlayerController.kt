@@ -12,7 +12,9 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.personal.musicapp.data.local.MusicDao
 import com.personal.musicapp.data.model.LrcLine
+import com.personal.musicapp.data.model.SpeedAutomationEvaluator
 import com.personal.musicapp.data.model.Track
+import com.personal.musicapp.data.model.TrackSpeedAutomation
 import com.personal.musicapp.data.scanner.LrcParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Immutable
 data class PlaybackUiState(
@@ -58,7 +61,13 @@ class PlayerController(
 
     private var tracksById: Map<Long, Track> = emptyMap()
     private var activeQueue: List<Track> = emptyList()
+    private var speedAutomationsByTrackId: Map<Long, TrackSpeedAutomation> = emptyMap()
     private var lyricsTreeUri: String? = null
+
+    // Speed automation throttling (minimum 90ms between PlaybackParameters updates for Snapdragon 680)
+    private var lastAutomationUpdateWallMs: Long = 0L
+    private var lastAutomatedSpeed: Float = Float.NaN
+    private var lastAutomatedPitch: Float = Float.NaN
 
     // Combined volume gains: effectiveVolume = transitionVolumeGain * sleepTimerVolumeGain
     private var sleepTimerVolumeGain: Float = 1f
@@ -69,6 +78,9 @@ class PlayerController(
     private var trackedPlayTrackId: Long? = null
     private var accumulatedListenMs: Long = 0L
     private var playRecordedForCurrentSession: Boolean = false
+
+    // Event-driven widget refresh hook (zero polling)
+    var onPlaybackEventForWidgets: (() -> Unit)? = null
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -81,12 +93,12 @@ class PlayerController(
                 startProgressLoop()
             } else {
                 stopProgressLoop()
-                // Restore transition gain cleanly when paused outside an active transition
                 if (!fadeInPending) {
                     transitionVolumeGain = 1f
                     applyEffectiveVolume()
                 }
             }
+            onPlaybackEventForWidgets?.invoke()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -96,7 +108,6 @@ class PlayerController(
                 mediaController?.pause()
                 cancelSleepTimer()
             } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                // Trigger fade-in ONLY on natural auto-transition at end of previous track
                 val fadeInSec = audioLabEngine.state.value.fadeInSeconds
                 if (fadeInSec > 0) {
                     fadeInPending = true
@@ -108,13 +119,15 @@ class PlayerController(
                     applyEffectiveVolume()
                 }
             } else {
-                // Manual seek / skip / playlist change: restore full volume immediately
                 restoreVolumeToFull()
             }
 
+            resetAutomationTracking()
             resetLoopAndFiftyPercentTracker()
             syncStateFromPlayer()
+            evaluateSpeedAutomationNow(forceApply = true)
             loadLyricsForCurrentTrack()
+            onPlaybackEventForWidgets?.invoke()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -129,6 +142,7 @@ class PlayerController(
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _state.update { it.copy(shuffleEnabled = shuffleModeEnabled) }
+            onPlaybackEventForWidgets?.invoke()
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
@@ -148,8 +162,10 @@ class PlayerController(
                     mediaController = controller
                     controller.addListener(playerListener)
                     syncStateFromPlayer()
+                    evaluateSpeedAutomationNow(forceApply = true)
                     if (controller.isPlaying) startProgressLoop()
                     loadLyricsForCurrentTrack()
+                    onPlaybackEventForWidgets?.invoke()
                 }
             },
             MoreExecutors.directExecutor()
@@ -159,6 +175,11 @@ class PlayerController(
     fun updateTrackCatalog(tracks: List<Track>) {
         tracksById = tracks.associateBy { it.id }
         syncStateFromPlayer()
+    }
+
+    fun updateSpeedAutomations(automations: Map<Long, TrackSpeedAutomation>) {
+        speedAutomationsByTrackId = automations
+        evaluateSpeedAutomationNow(forceApply = true)
     }
 
     fun updateLyricsTreeUri(uriString: String?) {
@@ -174,6 +195,7 @@ class PlayerController(
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         activeQueue = tracks
         restoreVolumeToFull()
+        resetAutomationTracking()
         resetLoopAndFiftyPercentTracker()
 
         val mediaItems = tracks.map { it.toMediaItem() }
@@ -181,18 +203,35 @@ class PlayerController(
         controller.prepare()
         controller.play()
         syncStateFromPlayer()
+        evaluateSpeedAutomationNow(forceApply = true)
         loadLyricsForCurrentTrack()
+        onPlaybackEventForWidgets?.invoke()
+    }
+
+    fun appendTracksToQueue(tracks: List<Track>) {
+        val controller = mediaController ?: return
+        if (tracks.isEmpty()) return
+        if (controller.mediaItemCount == 0) {
+            playQueue(tracks, 0)
+            return
+        }
+        activeQueue = activeQueue + tracks
+        controller.addMediaItems(tracks.map { it.toMediaItem() })
+        syncStateFromPlayer()
     }
 
     fun playTrackAtQueueIndex(index: Int) {
         val controller = mediaController ?: return
         if (index in 0 until controller.mediaItemCount) {
             restoreVolumeToFull()
+            resetAutomationTracking()
             resetLoopAndFiftyPercentTracker()
             controller.seekToDefaultPosition(index)
             controller.play()
             syncStateFromPlayer()
+            evaluateSpeedAutomationNow(forceApply = true)
             loadLyricsForCurrentTrack()
+            onPlaybackEventForWidgets?.invoke()
         }
     }
 
@@ -242,6 +281,7 @@ class PlayerController(
         applyEffectiveVolume()
         controller.seekTo(safePos)
         _state.update { it.copy(positionMs = safePos) }
+        evaluateSpeedAutomationNow(forceApply = true, overridePosMs = safePos)
     }
 
     fun skipNext() {
@@ -333,6 +373,46 @@ class PlayerController(
             fadeInPending = false
             applyEffectiveVolume()
         }
+    }
+
+    private fun resetAutomationTracking() {
+        lastAutomationUpdateWallMs = 0L
+        lastAutomatedSpeed = Float.NaN
+        lastAutomatedPitch = Float.NaN
+    }
+
+    private fun evaluateSpeedAutomationNow(
+        forceApply: Boolean = false,
+        overridePosMs: Long? = null
+    ): Boolean {
+        val track = _state.value.currentTrack
+        val automation = track?.let { speedAutomationsByTrackId[it.id] }
+        if (automation == null || !automation.enabled || automation.segments.isEmpty()) {
+            audioLabEngine.clearTransientSpeedAutomation()
+            resetAutomationTracking()
+            return false
+        }
+
+        val nowWall = System.currentTimeMillis()
+        if (!forceApply && (nowWall - lastAutomationUpdateWallMs) < 90L) {
+            return true
+        }
+
+        val posMs = overridePosMs ?: mediaController?.currentPosition ?: _state.value.positionMs
+        val (targetSpeed, targetPitch) = SpeedAutomationEvaluator.evaluateAt(automation.segments, posMs)
+
+        val changedEnough = forceApply ||
+            lastAutomatedSpeed.isNaN() ||
+            abs(targetSpeed - lastAutomatedSpeed) >= 0.005f ||
+            abs(targetPitch - lastAutomatedPitch) >= 0.005f
+
+        if (changedEnough) {
+            lastAutomationUpdateWallMs = nowWall
+            lastAutomatedSpeed = targetSpeed
+            lastAutomatedPitch = targetPitch
+            audioLabEngine.applyTransientSpeedAutomation(targetSpeed, targetPitch)
+        }
+        return true
     }
 
     private fun restoreVolumeToFull() {
@@ -445,6 +525,12 @@ class PlayerController(
                         controller.seekTo(ab.pointAMs)
                     }
 
+                    // Enforce per-track Speed Automation timeline (throttled >= 90ms)
+                    val hasAutomation = evaluateSpeedAutomationNow(forceApply = false, overridePosMs = pos)
+                    if (hasAutomation) {
+                        nextDelayMs = 95L
+                    }
+
                     // Enforce perceptual quadratic Fade-out / Fade-in with adaptive 50ms / 250ms polling
                     val dsp = audioLabEngine.state.value
                     val fadeEval = FadeTransitionCalculator.evaluate(
@@ -466,7 +552,7 @@ class PlayerController(
                         nextDelayMs = 50L
                     }
 
-                    // Enforce strict 50% valid play rule (real elapsed listening time only)
+                    // Enforce strict 50% valid play rule (once validated, store full track duration)
                     val track = _state.value.currentTrack
                     if (track != null && duration > 0L) {
                         if (trackedPlayTrackId != track.id) {
@@ -479,13 +565,13 @@ class PlayerController(
                             val thresholdMs = (duration * 0.50).toLong().coerceAtLeast(10_000L)
                             if (accumulatedListenMs >= thresholdMs) {
                                 playRecordedForCurrentSession = true
-                                val listened = accumulatedListenMs
+                                val fullTrackDur = track.durationMs.takeIf { it > 0L } ?: duration
                                 scope.launch(Dispatchers.IO) {
                                     musicDao.recordValidPlay(
                                         trackId = track.id,
                                         trackTitle = track.title,
                                         trackArtist = track.artist,
-                                        durationListenedMs = listened
+                                        durationListenedMs = fullTrackDur
                                     )
                                 }
                             }

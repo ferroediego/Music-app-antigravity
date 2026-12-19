@@ -3,8 +3,10 @@ package com.personal.musicapp.ui.library
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -56,6 +59,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -92,6 +96,7 @@ import com.personal.musicapp.data.model.TrackSortOrder
 import com.personal.musicapp.ui.LibraryUiState
 import com.personal.musicapp.ui.PlaylistWithTracks
 import com.personal.musicapp.ui.components.ArtworkImage
+import com.personal.musicapp.ui.components.MultiSelectActionBar
 import com.personal.musicapp.ui.components.formatDuration
 
 private enum class LibraryTab(val label: String) {
@@ -117,6 +122,10 @@ fun LibraryScreen(
     onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
     onOpenAddToPlaylist: (Track) -> Unit,
+    onBatchAddToPlaylist: (List<Track>) -> Unit,
+    onBatchTagMood: (List<Track>) -> Unit,
+    onBatchAddToQueue: (List<Track>) -> Unit,
+    onBatchMarkFavorites: (List<Track>) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (Long, String) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
@@ -136,6 +145,10 @@ fun LibraryScreen(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var playlistPendingRename by remember { mutableStateOf<PlaylistWithTracks?>(null) }
     var showSortSheet by remember { mutableStateOf(false) }
+
+    // Multi-select state for TRACKS tab
+    var tracksSelectionMode by remember { mutableStateOf(false) }
+    var selectedTrackIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     if (!hasAudioPermission) {
         PermissionRequestView(
@@ -228,6 +241,8 @@ fun LibraryScreen(
                         selectedAlbumId = null
                         selectedArtistName = null
                         selectedPlaylistId = null
+                        tracksSelectionMode = false
+                        selectedTrackIds = emptySet()
                     },
                     label = { Text(tab.label) }
                 )
@@ -247,40 +262,104 @@ fun LibraryScreen(
                     }
                 }
 
-                // Quick action bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalButton(
-                        onClick = {
-                            if (displayTracks.isNotEmpty()) {
-                                onPlayQueue(displayTracks.shuffled(), 0)
+                if (tracksSelectionMode) {
+                    val visibleIds = remember(displayTracks) { displayTracks.map { it.id }.toSet() }
+                    val effectiveSelected = displayTracks.filter { it.id in selectedTrackIds }
+                    MultiSelectActionBar(
+                        selectedCount = effectiveSelected.size,
+                        allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedTrackIds },
+                        onClose = {
+                            tracksSelectionMode = false
+                            selectedTrackIds = emptySet()
+                        },
+                        onToggleSelectAll = {
+                            selectedTrackIds = if (visibleIds.all { it in selectedTrackIds }) {
+                                selectedTrackIds - visibleIds
+                            } else {
+                                selectedTrackIds + visibleIds
                             }
                         },
-                        enabled = displayTracks.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Aleatório")
-                    }
-
-                    FilterChip(
-                        selected = onlyFavorites,
-                        onClick = { onlyFavorites = !onlyFavorites },
-                        label = { Text("Favoritas (${libraryState.favoriteIds.size})") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (onlyFavorites) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                        onAddToPlaylist = {
+                            onBatchAddToPlaylist(effectiveSelected)
+                            tracksSelectionMode = false
+                            selectedTrackIds = emptySet()
+                        },
+                        onTagMood = {
+                            onBatchTagMood(effectiveSelected)
+                            tracksSelectionMode = false
+                            selectedTrackIds = emptySet()
+                        },
+                        onAddToQueue = {
+                            onBatchAddToQueue(effectiveSelected)
+                            tracksSelectionMode = false
+                            selectedTrackIds = emptySet()
+                        },
+                        onPlaySelection = {
+                            if (effectiveSelected.isNotEmpty()) {
+                                onPlayQueue(effectiveSelected, 0)
+                            }
+                            tracksSelectionMode = false
+                            selectedTrackIds = emptySet()
+                        },
+                        onMarkFavorites = {
+                            onBatchMarkFavorites(effectiveSelected)
+                            tracksSelectionMode = false
+                            selectedTrackIds = emptySet()
                         }
                     )
+                } else {
+                    // Quick action bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                if (displayTracks.isNotEmpty()) {
+                                    onPlayQueue(displayTracks.shuffled(), 0)
+                                }
+                            },
+                            enabled = displayTracks.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Aleatório")
+                        }
+
+                        FilterChip(
+                            selected = onlyFavorites,
+                            onClick = { onlyFavorites = !onlyFavorites },
+                            label = { Text("Favoritas (${libraryState.favoriteIds.size})") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (onlyFavorites) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        )
+
+                        Spacer(Modifier.weight(1f))
+
+                        if (displayTracks.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    tracksSelectionMode = true
+                                    selectedTrackIds = emptySet()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Checklist,
+                                    contentDescription = "Selecionar músicas",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
                 }
 
                 TrackListContent(
@@ -292,6 +371,19 @@ fun LibraryScreen(
                         "Nenhuma música favorita ainda."
                     } else {
                         "Nenhuma música encontrada no dispositivo."
+                    },
+                    selectionMode = tracksSelectionMode,
+                    selectedTrackIds = selectedTrackIds,
+                    onToggleSelect = { id ->
+                        selectedTrackIds = if (id in selectedTrackIds) {
+                            selectedTrackIds - id
+                        } else {
+                            selectedTrackIds + id
+                        }
+                    },
+                    onLongPressTrack = { id ->
+                        tracksSelectionMode = true
+                        selectedTrackIds = selectedTrackIds + id
                     },
                     onPlayAt = { idx -> onPlayQueue(displayTracks, idx) },
                     onToggleFavorite = onToggleFavorite,
@@ -317,7 +409,11 @@ fun LibraryScreen(
                         onToggleFavorite = onToggleFavorite,
                         onOpenTrackInfo = onOpenTrackInfo,
                         onOpenMoodTagger = onOpenMoodTagger,
-                        onAddToPlaylist = onOpenAddToPlaylist
+                        onAddToPlaylist = onOpenAddToPlaylist,
+                        onBatchAddToPlaylist = onBatchAddToPlaylist,
+                        onBatchTagMood = onBatchTagMood,
+                        onBatchAddToQueue = onBatchAddToQueue,
+                        onBatchMarkFavorites = onBatchMarkFavorites
                     )
                 } else {
                     LazyColumn(
@@ -385,7 +481,11 @@ fun LibraryScreen(
                         onToggleFavorite = onToggleFavorite,
                         onOpenTrackInfo = onOpenTrackInfo,
                         onOpenMoodTagger = onOpenMoodTagger,
-                        onAddToPlaylist = onOpenAddToPlaylist
+                        onAddToPlaylist = onOpenAddToPlaylist,
+                        onBatchAddToPlaylist = onBatchAddToPlaylist,
+                        onBatchTagMood = onBatchTagMood,
+                        onBatchAddToQueue = onBatchAddToQueue,
+                        onBatchMarkFavorites = onBatchMarkFavorites
                     )
                 } else {
                     LazyVerticalGrid(
@@ -453,7 +553,11 @@ fun LibraryScreen(
                         onToggleFavorite = onToggleFavorite,
                         onOpenTrackInfo = onOpenTrackInfo,
                         onOpenMoodTagger = onOpenMoodTagger,
-                        onAddToPlaylist = onOpenAddToPlaylist
+                        onAddToPlaylist = onOpenAddToPlaylist,
+                        onBatchAddToPlaylist = onBatchAddToPlaylist,
+                        onBatchTagMood = onBatchTagMood,
+                        onBatchAddToQueue = onBatchAddToQueue,
+                        onBatchMarkFavorites = onBatchMarkFavorites
                     )
                 } else {
                     LazyColumn(
@@ -523,6 +627,10 @@ fun LibraryScreen(
                         onOpenTrackInfo = onOpenTrackInfo,
                         onOpenMoodTagger = onOpenMoodTagger,
                         onAddToPlaylist = onOpenAddToPlaylist,
+                        onBatchAddToPlaylist = onBatchAddToPlaylist,
+                        onBatchTagMood = onBatchTagMood,
+                        onBatchAddToQueue = onBatchAddToQueue,
+                        onBatchMarkFavorites = onBatchMarkFavorites,
                         onRemoveFromCurrentPlaylist = { track ->
                             onRemoveTrackFromPlaylist(activePlaylist.playlist.id, track.id)
                         }
@@ -682,48 +790,116 @@ private fun DrillDownTrackList(
     onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
+    onBatchAddToPlaylist: (List<Track>) -> Unit,
+    onBatchTagMood: (List<Track>) -> Unit,
+    onBatchAddToQueue: (List<Track>) -> Unit,
+    onBatchMarkFavorites: (List<Track>) -> Unit,
     onRemoveFromCurrentPlaylist: ((Track) -> Unit)? = null
 ) {
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = onOpenSort) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                    contentDescription = "Ordenar",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            if (tracks.isNotEmpty()) {
-                FilledTonalButton(
-                    onClick = { onPlayQueue(tracks, 0) },
-                    modifier = Modifier.padding(end = 8.dp)
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Tocar")
+        if (selectionMode) {
+            val visibleIds = remember(tracks) { tracks.map { it.id }.toSet() }
+            val effectiveSelected = tracks.filter { it.id in selectedIds }
+            MultiSelectActionBar(
+                selectedCount = effectiveSelected.size,
+                allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds },
+                onClose = {
+                    selectionMode = false
+                    selectedIds = emptySet()
+                },
+                onToggleSelectAll = {
+                    selectedIds = if (visibleIds.all { it in selectedIds }) {
+                        selectedIds - visibleIds
+                    } else {
+                        selectedIds + visibleIds
+                    }
+                },
+                onAddToPlaylist = {
+                    onBatchAddToPlaylist(effectiveSelected)
+                    selectionMode = false
+                    selectedIds = emptySet()
+                },
+                onTagMood = {
+                    onBatchTagMood(effectiveSelected)
+                    selectionMode = false
+                    selectedIds = emptySet()
+                },
+                onAddToQueue = {
+                    onBatchAddToQueue(effectiveSelected)
+                    selectionMode = false
+                    selectedIds = emptySet()
+                },
+                onPlaySelection = {
+                    if (effectiveSelected.isNotEmpty()) {
+                        onPlayQueue(effectiveSelected, 0)
+                    }
+                    selectionMode = false
+                    selectedIds = emptySet()
+                },
+                onMarkFavorites = {
+                    onBatchMarkFavorites(effectiveSelected)
+                    selectionMode = false
+                    selectedIds = emptySet()
+                }
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (tracks.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            selectionMode = true
+                            selectedIds = emptySet()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Checklist,
+                            contentDescription = "Selecionar",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                IconButton(onClick = onOpenSort) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Sort,
+                        contentDescription = "Ordenar",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                if (tracks.isNotEmpty()) {
+                    FilledTonalButton(
+                        onClick = { onPlayQueue(tracks, 0) },
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Tocar")
+                    }
                 }
             }
         }
@@ -734,6 +910,15 @@ private fun DrillDownTrackList(
             favoriteIds = favoriteIds,
             trackMoods = trackMoods,
             emptyText = "Nenhuma faixa nesta lista.",
+            selectionMode = selectionMode,
+            selectedTrackIds = selectedIds,
+            onToggleSelect = { id ->
+                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+            },
+            onLongPressTrack = { id ->
+                selectionMode = true
+                selectedIds = selectedIds + id
+            },
             onPlayAt = { idx -> onPlayQueue(tracks, idx) },
             onToggleFavorite = onToggleFavorite,
             onOpenTrackInfo = onOpenTrackInfo,
@@ -744,6 +929,7 @@ private fun DrillDownTrackList(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackListContent(
     tracks: List<Track>,
@@ -751,6 +937,10 @@ private fun TrackListContent(
     favoriteIds: Set<Long>,
     trackMoods: Map<Long, Set<MoodCategory>>,
     emptyText: String,
+    selectionMode: Boolean = false,
+    selectedTrackIds: Set<Long> = emptySet(),
+    onToggleSelect: (Long) -> Unit = {},
+    onLongPressTrack: (Long) -> Unit = {},
     onPlayAt: (Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onOpenTrackInfo: (Track) -> Unit,
@@ -779,16 +969,32 @@ private fun TrackListContent(
         itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
             val isCurrent = track.id == currentTrackId
             val isFavorite = track.id in favoriteIds
+            val isSelected = selectionMode && track.id in selectedTrackIds
             val moods = trackMoods[track.id].orEmpty()
             var menuExpanded by remember { mutableStateOf(false) }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onPlayAt(index) }
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        else androidx.compose.ui.graphics.Color.Transparent
+                    )
+                    .combinedClickable(
+                        onClick = {
+                            if (selectionMode) onToggleSelect(track.id) else onPlayAt(index)
+                        },
+                        onLongClick = { onLongPressTrack(track.id) }
+                    )
                     .padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (selectionMode) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleSelect(track.id) }
+                    )
+                }
                 ArtworkImage(
                     uri = track.albumArtUri,
                     trackUri = track.uri,

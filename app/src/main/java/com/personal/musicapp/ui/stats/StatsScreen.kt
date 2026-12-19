@@ -1,8 +1,10 @@
 package com.personal.musicapp.ui.stats
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Clear
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -67,6 +71,7 @@ import com.personal.musicapp.data.model.StatsPeriodType
 import com.personal.musicapp.data.model.StatsSnapshot
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.ui.components.ArtworkImage
+import com.personal.musicapp.ui.components.MultiSelectActionBar
 import com.personal.musicapp.ui.components.formatDuration
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -78,6 +83,7 @@ private enum class StatsViewMode(val label: String) {
     HISTORY("Histórico")
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StatsScreen(
     allHistory: List<PlayHistoryEntity>,
@@ -88,6 +94,10 @@ fun StatsScreen(
     onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
     onOpenAddToPlaylist: (Track) -> Unit,
+    onBatchAddToPlaylist: (List<Track>) -> Unit,
+    onBatchTagMood: (List<Track>) -> Unit,
+    onBatchAddToQueue: (List<Track>) -> Unit,
+    onBatchMarkFavorites: (List<Track>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedPeriod by rememberSaveable { mutableStateOf(StatsPeriodType.MONTH) }
@@ -95,6 +105,10 @@ fun StatsScreen(
     var viewMode by rememberSaveable { mutableStateOf(StatsViewMode.TRACKS) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var topMenuOpen by remember { mutableStateOf(false) }
+
+    // Multi-select state for Stats ranked tracks
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedTrackIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     // Card generator modal state
     var cardModalSnapshot by remember { mutableStateOf<StatsSnapshot?>(null) }
@@ -329,42 +343,105 @@ fun StatsScreen(
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        // List Controls: Shuffle ranking + quick Search bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Pesquise nesta lista…", style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Clear, contentDescription = "Limpar")
-                        }
+        // List Controls: Shuffle ranking + Select + quick Search bar
+        if (selectionMode && viewMode == StatsViewMode.TRACKS) {
+            val playableFiltered = filteredTracks.mapNotNull { it.track }
+            val visibleIds = remember(playableFiltered) { playableFiltered.map { it.id }.toSet() }
+            val effectiveSelected = playableFiltered.filter { it.id in selectedTrackIds }
+            MultiSelectActionBar(
+                selectedCount = effectiveSelected.size,
+                allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedTrackIds },
+                onClose = {
+                    selectionMode = false
+                    selectedTrackIds = emptySet()
+                },
+                onToggleSelectAll = {
+                    selectedTrackIds = if (visibleIds.all { it in selectedTrackIds }) {
+                        selectedTrackIds - visibleIds
+                    } else {
+                        selectedTrackIds + visibleIds
                     }
                 },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f)
+                onAddToPlaylist = {
+                    onBatchAddToPlaylist(effectiveSelected)
+                    selectionMode = false
+                    selectedTrackIds = emptySet()
+                },
+                onTagMood = {
+                    onBatchTagMood(effectiveSelected)
+                    selectionMode = false
+                    selectedTrackIds = emptySet()
+                },
+                onAddToQueue = {
+                    onBatchAddToQueue(effectiveSelected)
+                    selectionMode = false
+                    selectedTrackIds = emptySet()
+                },
+                onPlaySelection = {
+                    if (effectiveSelected.isNotEmpty()) {
+                        onPlayTracks(effectiveSelected, 0)
+                    }
+                    selectionMode = false
+                    selectedTrackIds = emptySet()
+                },
+                onMarkFavorites = {
+                    onBatchMarkFavorites(effectiveSelected)
+                    selectionMode = false
+                    selectedTrackIds = emptySet()
+                }
             )
-
-            FilledTonalButton(
-                onClick = {
-                    val playable = filteredTracks.mapNotNull { it.track }
-                    if (playable.isNotEmpty()) {
-                        onPlayTracks(playable.shuffled(), 0)
-                    }
-                },
-                enabled = filteredTracks.any { it.track != null },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.Shuffle, contentDescription = "Aleatório")
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Pesquise nesta lista…", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Clear, contentDescription = "Limpar")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (viewMode == StatsViewMode.TRACKS && filteredTracks.any { it.track != null }) {
+                    IconButton(
+                        onClick = {
+                            selectionMode = true
+                            selectedTrackIds = emptySet()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Checklist,
+                            contentDescription = "Selecionar músicas",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        val playable = filteredTracks.mapNotNull { it.track }
+                        if (playable.isNotEmpty()) {
+                            onPlayTracks(playable.shuffled(), 0)
+                        }
+                    },
+                    enabled = filteredTracks.any { it.track != null },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                ) {
+                    Icon(Icons.Rounded.Shuffle, contentDescription = "Aleatório")
+                }
             }
         }
 
@@ -382,17 +459,50 @@ fun StatsScreen(
                         ) {
                             itemsIndexed(filteredTracks, key = { _, item -> item.trackId }) { _, item ->
                                 var menuOpen by remember(item.trackId) { mutableStateOf(false) }
+                                val isSelected = selectionMode && item.trackId in selectedTrackIds
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(enabled = item.track != null) {
-                                            val target = item.track ?: return@clickable
-                                            val idx = playableQueue.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
-                                            onPlayTracks(playableQueue, idx)
-                                        }
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                            else androidx.compose.ui.graphics.Color.Transparent
+                                        )
+                                        .combinedClickable(
+                                            enabled = item.track != null,
+                                            onClick = {
+                                                val target = item.track ?: return@combinedClickable
+                                                if (selectionMode) {
+                                                    selectedTrackIds = if (target.id in selectedTrackIds) {
+                                                        selectedTrackIds - target.id
+                                                    } else {
+                                                        selectedTrackIds + target.id
+                                                    }
+                                                } else {
+                                                    val idx = playableQueue.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
+                                                    onPlayTracks(playableQueue, idx)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                val target = item.track ?: return@combinedClickable
+                                                selectionMode = true
+                                                selectedTrackIds = selectedTrackIds + target.id
+                                            }
+                                        )
                                         .padding(horizontal = 16.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    if (selectionMode && item.track != null) {
+                                        Checkbox(
+                                            checked = isSelected,
+                                            onCheckedChange = {
+                                                selectedTrackIds = if (item.track.id in selectedTrackIds) {
+                                                    selectedTrackIds - item.track.id
+                                                } else {
+                                                    selectedTrackIds + item.track.id
+                                                }
+                                            }
+                                        )
+                                    }
                                     ArtworkImage(
                                         uri = item.albumArtUri,
                                         trackUri = item.trackUri,

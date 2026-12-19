@@ -34,6 +34,18 @@ interface MusicDao {
     }
 
     @Transaction
+    suspend fun markFavoritesBatch(trackIds: List<Long>) {
+        trackIds.forEach { id ->
+            val current = getTrackMeta(id)
+            if (current == null) {
+                upsertTrackMeta(TrackMetaEntity(trackId = id, isFavorite = true))
+            } else if (!current.isFavorite) {
+                upsertTrackMeta(current.copy(isFavorite = true))
+            }
+        }
+    }
+
+    @Transaction
     suspend fun recordValidPlay(
         trackId: Long,
         trackTitle: String,
@@ -101,6 +113,23 @@ interface MusicDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addTrackToPlaylist(ref: PlaylistTrackCrossRef)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addTracksToPlaylist(refs: List<PlaylistTrackCrossRef>)
+
+    @Transaction
+    suspend fun addTracksToPlaylistBatch(playlistId: Long, trackIds: List<Long>) {
+        if (trackIds.isEmpty()) return
+        val startPos = getMaxPlaylistPosition(playlistId) + 1
+        val refs = trackIds.distinct().mapIndexed { offset, trackId ->
+            PlaylistTrackCrossRef(
+                playlistId = playlistId,
+                trackId = trackId,
+                position = startPos + offset
+            )
+        }
+        addTracksToPlaylist(refs)
+    }
+
     @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND trackId = :trackId")
     suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long)
 
@@ -127,11 +156,17 @@ interface MusicDao {
     @Query("SELECT * FROM track_moods")
     fun observeAllTrackMoods(): Flow<List<TrackMoodCrossRef>>
 
+    @Query("SELECT moodKey FROM track_moods WHERE trackId = :trackId")
+    suspend fun getMoodKeysForTrack(trackId: Long): List<String>
+
     @Query("SELECT * FROM track_moods WHERE trackId = :trackId AND moodKey = :moodKey LIMIT 1")
     suspend fun getTrackMood(trackId: Long, moodKey: String): TrackMoodCrossRef?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTrackMood(ref: TrackMoodCrossRef)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackMoodsBatch(refs: List<TrackMoodCrossRef>)
 
     @Query("DELETE FROM track_moods WHERE trackId = :trackId AND moodKey = :moodKey")
     suspend fun deleteTrackMood(trackId: Long, moodKey: String)
@@ -189,4 +224,17 @@ interface MusicDao {
 
     @Query("DELETE FROM track_metadata_overrides WHERE trackId = :trackId")
     suspend fun deleteTrackOverride(trackId: Long)
+
+    // --- Track Speed Automation Timelines (Phase 3.5) ---
+    @Query("SELECT * FROM track_speed_automations")
+    fun observeAllSpeedAutomations(): Flow<List<TrackSpeedAutomationEntity>>
+
+    @Query("SELECT * FROM track_speed_automations WHERE trackId = :trackId LIMIT 1")
+    suspend fun getSpeedAutomation(trackId: Long): TrackSpeedAutomationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSpeedAutomation(entity: TrackSpeedAutomationEntity)
+
+    @Query("DELETE FROM track_speed_automations WHERE trackId = :trackId")
+    suspend fun deleteSpeedAutomation(trackId: Long)
 }

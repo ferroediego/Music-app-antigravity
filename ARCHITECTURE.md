@@ -27,25 +27,34 @@ app/src/main/
 │       ├── flappy/
 │       └── zen_bubbles/
 ├── java/com/personal/musicapp/
-│   ├── audio/                # MediaSessionService, PlayerController, LoopABController, SleepTimerController (+ Fase 2: DSP, Audio8D, AmbientMixer)
+│   ├── audio/                # MediaSessionService, PlayerController, AudioLabEngine, Audio8D, AmbientMixer, export/ (M4A/WAV offline + Remix)
+│   ├── widget/               # Home Screen Widgets nativos (4x1 Compacto e 4x2 Expandido)
 │   ├── data/
-│   │   ├── local/            # Room Database, DAOs, Entities (TrackMeta, Playlist, MoodTag, MoodCheckIn, PlayHistory)
-│   │   ├── model/            # Domain models imutáveis (Track, LrcLine, AlbumGroup, ArtistGroup, FolderGroup)
+│   │   ├── local/            # Room Database v4 (MIGRATION_1_2, 2_3, 3_4), DAOs, Entities (TrackMeta, Playlist, Mood, CustomDspPreset, TrackSpeedAutomation, PlayHistory)
+│   │   ├── model/            # Domain models imutáveis (Track, StatsAggregator, SpeedAutomationModels, TrackSorter, LrcLine)
 │   │   ├── scanner/          # MediaStore scanner + parser de arquivos .lrc (direto + SAF)
-│   │   └── prefs/            # DataStore (tema, cores, performance, SAF lyrics URI)
+│   │   └── prefs/            # DataStore (tema, cores, performance, ambientMasterVolume, lockScreen settings, SAF lyrics URI)
 │   ├── ui/
-│   │   ├── components/       # ArtworkImage (Coil + fallback thumbnail Android 14), formatDuration
+│   │   ├── components/       # ArtworkImage, FullTrackInfoDialog, MultiSelectBatchComponents, ThinSlider
 │   │   ├── theme/            # ColorExtractor (Palette em Dispatchers.Default) + Claro/Escuro/AMOLED
 │   │   ├── navigation/       # BottomBar (6 abas) + MiniPlayer persistente
 │   │   ├── player/           # Tela do Player, Fila reordenável, Loop A-B, Sleep Timer, Letras (.lrc)
-│   │   ├── library/          # Músicas, Pastas, Álbuns, Artistas, Playlists (criar/editar/excluir) + Busca
-│   │   ├── lab/              # Laboratório DSP + Camadas de Ambiente (Fase 2)
-│   │   ├── mood/             # Check-in Diário + Etiquetas + Mapa Emocional 2D (Fase 2)
-│   │   ├── games/            # Host WebView com ciclo de vida otimizado de RAM (Fase 2)
-│   │   ├── stats/            # Estatísticas (Regra dos 50% + Semana/Mês/Ano na Fase 2)
-│   │   └── settings/         # Personalização + Desempenho
+│   │   ├── lockscreen/       # LockScreenPlayerActivity (setShowWhenLocked sem desbloquear o aparelho)
+│   │   ├── library/          # Músicas, Pastas, Álbuns, Artistas, Playlists + Seleção Múltipla em lote
+│   │   ├── lab/              # Laboratório DSP, Exportação Offline, Timeline de Velocidade, Estúdio de Remix
+│   │   ├── mood/             # Check-in Diário + Etiquetas + Mapa Emocional 2D
+│   │   ├── games/            # Host WebView com ciclo de vida otimizado de RAM (Fase 4)
+│   │   ├── stats/            # Estatísticas (Regra dos 50% com duração cheia + Card Compartilhável)
+│   │   └── settings/         # Personalização, Tela de Bloqueio e Desempenho
 │   ├── MusicApplication.kt
 │   └── MainActivity.kt
 └── .github/workflows/
     └── build-apk.yml         # Compilação automática do APK no GitHub
 ```
+
+## 4. Roadmap Futuro (Fases 4 & 5)
+- **Fase 4 (Jogos Offline):** WebView local com ciclo de vida otimizado de RAM (`flower_field`, `endless_road`, `flappy`, `zen_bubbles`).
+- **Ideias de Expansão (Fase 5 — 100% Offline):**
+  1. **Backup & Restauração Offline (`.json`):** Exportar/importar playlists, favoritos, presets manuais, etiquetas de humor, timelines de velocidade e histórico de reproduções via SAF para nunca perder dados ao trocar de celular.
+  2. **Playlists Inteligentes (Smart Rules):** Regras dinâmicas offline (ex.: *Mais tocadas do mês + Humor Foco*, *Favoritas nunca tocadas há 30 dias*, *Duração > 3 min*) recalculadas automaticamente a partir do Room.
+  3. **Visualizador de Áudio Reativo (Canvas 60 FPS):** Barras/ondas minimalistas sincronizadas com o ritmo da música no fundo do Player usando `Visualizer` nativo do Android (com toggle de economia de bateria para Snapdragon 680).

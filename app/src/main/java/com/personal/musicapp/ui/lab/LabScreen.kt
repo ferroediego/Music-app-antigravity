@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -31,8 +34,11 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -43,6 +49,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -64,6 +71,8 @@ import com.personal.musicapp.audio.DspPreset
 import com.personal.musicapp.audio.DspUiState
 import com.personal.musicapp.audio.ReverbLevel
 import com.personal.musicapp.data.local.CustomDspPresetEntity
+import com.personal.musicapp.data.model.Track
+import com.personal.musicapp.data.model.TrackSpeedAutomation
 import com.personal.musicapp.ui.components.ThinSlider
 import kotlin.math.roundToInt
 
@@ -72,12 +81,18 @@ import kotlin.math.roundToInt
 fun LabScreen(
     dspState: DspUiState,
     customPresets: List<CustomDspPresetEntity>,
+    currentTrack: Track?,
+    currentTrackAutomation: TrackSpeedAutomation?,
     onApplyPreset: (DspPreset) -> Unit,
     onApplyCustomPreset: (CustomDspPresetEntity) -> Unit,
     onSaveCustomPreset: (String) -> Unit,
     onRenameCustomPreset: (Long, String) -> Unit,
     onOverwriteCustomPreset: (CustomDspPresetEntity) -> Unit,
     onDeleteCustomPreset: (Long) -> Unit,
+    onExportWithCustomPreset: (CustomDspPresetEntity) -> Unit,
+    onOpenExportCurrentTrack: () -> Unit,
+    onOpenSpeedAutomation: () -> Unit,
+    onOpenRemixStudio: () -> Unit,
     onSpeedChange: (Float) -> Unit,
     onPitchChange: (Float) -> Unit,
     onToggleLinkSpeedPitch: (Boolean) -> Unit,
@@ -88,6 +103,10 @@ fun LabScreen(
     onToggleAudio8D: (Boolean) -> Unit,
     onAudio8DRotationChange: (Float) -> Unit,
     onAmbientVolumeChange: (AmbientLayer, Float) -> Unit,
+    onAmbientMasterVolumeChange: (Float) -> Unit,
+    onStepAmbientVolume: (AmbientLayer, Float) -> Unit,
+    onToggleAmbientMute: (AmbientLayer) -> Unit,
+    onResetAllAmbient: () -> Unit,
     onFadeOutChange: (Int) -> Unit,
     onFadeInChange: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -104,10 +123,79 @@ fun LabScreen(
             Column {
                 Text("Laboratório DSP", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    text = "Efeitos em tempo real, presets manuais, Áudio 8D e som ambiente 100% offline",
+                    text = "Efeitos em tempo real, exportação offline, timeline, remix e som ambiente",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        // 0. Offline Production Tools (Export Modified Track, Speed Timeline, Remix Studio)
+        item {
+            LabCard(title = "Estúdio & Exportação Offline", icon = Icons.Rounded.Download) {
+                Text(
+                    text = if (currentTrack != null) {
+                        "Faixa atual: ${currentTrack.title}"
+                    } else {
+                        "Toque uma música para exportar ou criar Timeline; o Estúdio de Remix funciona com qualquer faixa."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = onOpenExportCurrentTrack,
+                        enabled = currentTrack != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Exportar versão modificada (M4A / WAV)")
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val activeSegCount = if (currentTrackAutomation?.enabled == true) {
+                            currentTrackAutomation.segments.size
+                        } else {
+                            0
+                        }
+                        OutlinedButton(
+                            onClick = onOpenSpeedAutomation,
+                            enabled = currentTrack != null,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Timeline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (activeSegCount > 0) "Timeline ($activeSegCount)" else "Velocidade/Trechos",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenRemixStudio,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Estúdio de Remix",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -196,7 +284,7 @@ fun LabScreen(
                                             if (custom.rainVolume > 0.01f || custom.windVolume > 0.01f ||
                                                 custom.fireplaceVolume > 0.01f || custom.vinylVolume > 0.01f
                                             ) {
-                                                add("Ambiente")
+                                                add("Ambiente ${(custom.ambientMasterVolume * 100).roundToInt()}%")
                                             }
                                         }
                                         Text(
@@ -219,6 +307,16 @@ fun LabScreen(
                                             expanded = menuOpen,
                                             onDismissRequest = { menuOpen = false }
                                         ) {
+                                            if (currentTrack != null) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Exportar música com este preset") },
+                                                    leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                                                    onClick = {
+                                                        menuOpen = false
+                                                        onExportWithCustomPreset(custom)
+                                                    }
+                                                )
+                                            }
                                             DropdownMenuItem(
                                                 text = { Text("Renomear") },
                                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
@@ -428,53 +526,109 @@ fun LabScreen(
             }
         }
 
-        // 5. Offline Ambient Layers
+        // 5. Offline Ambient Layers (Master Volume 0-150% + Mute Memory + +/- 5% Steps)
         item {
             LabCard(title = "Camadas de Som Ambiente", icon = Icons.Rounded.WaterDrop) {
                 Text(
-                    text = "Loops offline em assets/ambient/ — pausam automaticamente junto com a música.",
+                    text = "Loops offline em assets/ambient/ — toque no ícone para mutar/desmutar e use o volume geral até 150% com ganho seguro.",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
 
+                // Master volume (0%..150%) + Zerar tudo
+                val masterPct = (dspState.ambientMasterVolume * 100f).roundToInt()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Volume geral dos ambientes",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = if (masterPct > 100) {
+                                "$masterPct% (Ganho extra ativo)"
+                            } else {
+                                "$masterPct%"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    TextButton(onClick = onResetAllAmbient) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Zerar tudo")
+                    }
+                }
+                ThinSlider(
+                    value = dspState.ambientMasterVolume,
+                    onValueChange = onAmbientMasterVolumeChange,
+                    valueRange = 0f..1.5f
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
                 AmbientLayer.entries.forEach { layer ->
                     val vol = dspState.ambientVolumes[layer] ?: 0f
+                    val isActive = vol > 0.01f
                     val icon = when (layer) {
                         AmbientLayer.RAIN -> Icons.Rounded.WaterDrop
                         AmbientLayer.WIND -> Icons.Rounded.Air
                         AmbientLayer.FIREPLACE -> Icons.Rounded.LocalFireDepartment
                         AmbientLayer.VINYL -> Icons.Rounded.Album
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (vol > 0.01f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { onToggleAmbientMute(layer) },
+                                modifier = Modifier.size(34.dp)
                             ) {
-                                Text(layer.label, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    text = if (vol <= 0.01f) "Off" else "${(vol * 100).roundToInt()}%",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (vol > 0.01f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                Icon(
+                                    imageVector = if (isActive) icon else Icons.AutoMirrored.Rounded.VolumeOff,
+                                    contentDescription = if (isActive) "Mutar ${layer.label}" else "Ativar ${layer.label}",
+                                    tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                            ThinSlider(
-                                value = vol,
-                                onValueChange = { onAmbientVolumeChange(layer, it) },
-                                valueRange = 0f..1f
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = layer.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
                             )
+                            Text(
+                                text = if (!isActive) "Off" else "${(vol * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            IconButton(
+                                onClick = { onStepAmbientVolume(layer, -0.05f) },
+                                enabled = vol > 0.001f,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "-5%", modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(
+                                onClick = { onStepAmbientVolume(layer, 0.05f) },
+                                enabled = vol < 0.999f,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "+5%", modifier = Modifier.size(16.dp))
+                            }
                         }
+                        ThinSlider(
+                            value = vol,
+                            onValueChange = { onAmbientVolumeChange(layer, it) },
+                            valueRange = 0f..1f,
+                            modifier = Modifier.padding(start = 34.dp, end = 6.dp)
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                 }

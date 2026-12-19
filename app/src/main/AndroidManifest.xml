@@ -33,6 +33,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Lock Screen Music Picker (shows over lock screen without dismissing keyguard) -->
+        <activity
+            android:name=".ui.lockscreen.LockScreenPlayerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:theme="@style/Theme.PersonalMusicApp" />
+
         <service
             android:name=".audio.MusicPlaybackService"
             android:exported="true"
@@ -42,6 +51,37 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Home Screen Widget 4x1 (Compact) -->
+        <receiver
+            android:name=".widget.CompactMusicWidgetProvider"
+            android:exported="true"
+            android:label="Pulse Music (Compacto 4×1)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_compact_info" />
+        </receiver>
+
+        <!-- Home Screen Widget 4x2 (Expanded) -->
+        <receiver
+            android:name=".widget.ExpandedMusicWidgetProvider"
+            android:exported="true"
+            android:label="Pulse Music (Expandido 4×2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_expanded_info" />
+        </receiver>
+
+        <!-- Internal BroadcastReceiver for Home Screen Widget control taps -->
+        <receiver
+            android:name=".widget.MusicWidgetActionReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -38,7 +39,10 @@ data class UserPreferences(
     val lastCheckInDate: String? = null,
     val fadeOutSeconds: Int = 0,
     val fadeInSeconds: Int = 0,
-    val trackSortOrder: TrackSortOrder = TrackSortOrder.NAME_ASC
+    val trackSortOrder: TrackSortOrder = TrackSortOrder.NAME_ASC,
+    val ambientMasterVolume: Float = 1.0f,
+    val lockScreenPickerEnabled: Boolean = false,
+    val lockScreenAutoOpenOnScreenOn: Boolean = false
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -56,6 +60,9 @@ class UserPreferencesRepository(private val context: Context) {
         val FADE_OUT_SECONDS = intPreferencesKey("fade_out_seconds")
         val FADE_IN_SECONDS = intPreferencesKey("fade_in_seconds")
         val TRACK_SORT_ORDER = stringPreferencesKey("track_sort_order")
+        val AMBIENT_MASTER_VOLUME = floatPreferencesKey("ambient_master_volume")
+        val LOCK_SCREEN_PICKER_ENABLED = booleanPreferencesKey("lock_screen_picker_enabled")
+        val LOCK_SCREEN_AUTO_OPEN = booleanPreferencesKey("lock_screen_auto_open")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -83,7 +90,10 @@ class UserPreferencesRepository(private val context: Context) {
             lastCheckInDate = prefs[Keys.LAST_CHECKIN_DATE],
             fadeOutSeconds = fadeOut,
             fadeInSeconds = fadeIn,
-            trackSortOrder = sortOrder
+            trackSortOrder = sortOrder,
+            ambientMasterVolume = (prefs[Keys.AMBIENT_MASTER_VOLUME] ?: 1.0f).coerceIn(0f, 1.5f),
+            lockScreenPickerEnabled = prefs[Keys.LOCK_SCREEN_PICKER_ENABLED] ?: false,
+            lockScreenAutoOpenOnScreenOn = prefs[Keys.LOCK_SCREEN_AUTO_OPEN] ?: false
         )
     }
 
@@ -135,5 +145,22 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setTrackSortOrder(order: TrackSortOrder) {
         context.dataStore.edit { it[Keys.TRACK_SORT_ORDER] = order.name }
+    }
+
+    suspend fun setAmbientMasterVolume(master: Float) {
+        context.dataStore.edit { it[Keys.AMBIENT_MASTER_VOLUME] = master.coerceIn(0f, 1.5f) }
+    }
+
+    suspend fun setLockScreenPickerEnabled(enabled: Boolean) {
+        context.dataStore.edit {
+            it[Keys.LOCK_SCREEN_PICKER_ENABLED] = enabled
+            if (!enabled) {
+                it[Keys.LOCK_SCREEN_AUTO_OPEN] = false
+            }
+        }
+    }
+
+    suspend fun setLockScreenAutoOpenOnScreenOn(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LOCK_SCREEN_AUTO_OPEN] = enabled }
     }
 }
