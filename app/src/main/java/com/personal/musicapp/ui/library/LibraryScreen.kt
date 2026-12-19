@@ -3,10 +3,13 @@ package com.personal.musicapp.ui.library
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -52,6 +57,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,10 +75,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.personal.musicapp.data.model.MoodCategory
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.ui.LibraryUiState
 import com.personal.musicapp.ui.PlaylistWithTracks
@@ -96,10 +105,11 @@ fun LibraryScreen(
     onSearchChange: (String) -> Unit,
     onPlayQueue: (List<Track>, Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onOpenMoodTagger: (Track) -> Unit,
+    onOpenAddToPlaylist: (Track) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (Long, String) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
-    onAddTrackToPlaylist: (Long, Long) -> Unit,
     onRemoveTrackFromPlaylist: (Long, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -115,7 +125,6 @@ fun LibraryScreen(
     // Dialog states
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var playlistPendingRename by remember { mutableStateOf<PlaylistWithTracks?>(null) }
-    var trackPendingPlaylist by remember { mutableStateOf<Track?>(null) }
 
     if (!hasAudioPermission) {
         PermissionRequestView(
@@ -258,6 +267,7 @@ fun LibraryScreen(
                     tracks = displayTracks,
                     currentTrackId = currentTrackId,
                     favoriteIds = libraryState.favoriteIds,
+                    trackMoods = libraryState.trackMoods,
                     emptyText = if (onlyFavorites) {
                         "Nenhuma música favorita ainda."
                     } else {
@@ -265,7 +275,8 @@ fun LibraryScreen(
                     },
                     onPlayAt = { idx -> onPlayQueue(displayTracks, idx) },
                     onToggleFavorite = onToggleFavorite,
-                    onAddToPlaylist = { trackPendingPlaylist = it }
+                    onOpenMoodTagger = onOpenMoodTagger,
+                    onAddToPlaylist = onOpenAddToPlaylist
                 )
             }
 
@@ -278,10 +289,12 @@ fun LibraryScreen(
                         tracks = activeFolder.tracks,
                         currentTrackId = currentTrackId,
                         favoriteIds = libraryState.favoriteIds,
+                        trackMoods = libraryState.trackMoods,
                         onBack = { selectedFolderPath = null },
                         onPlayQueue = onPlayQueue,
                         onToggleFavorite = onToggleFavorite,
-                        onAddToPlaylist = { trackPendingPlaylist = it }
+                        onOpenMoodTagger = onOpenMoodTagger,
+                        onAddToPlaylist = onOpenAddToPlaylist
                     )
                 } else {
                     LazyColumn(
@@ -342,10 +355,12 @@ fun LibraryScreen(
                         tracks = activeAlbum.tracks,
                         currentTrackId = currentTrackId,
                         favoriteIds = libraryState.favoriteIds,
+                        trackMoods = libraryState.trackMoods,
                         onBack = { selectedAlbumId = null },
                         onPlayQueue = onPlayQueue,
                         onToggleFavorite = onToggleFavorite,
-                        onAddToPlaylist = { trackPendingPlaylist = it }
+                        onOpenMoodTagger = onOpenMoodTagger,
+                        onAddToPlaylist = onOpenAddToPlaylist
                     )
                 } else {
                     LazyVerticalGrid(
@@ -406,10 +421,12 @@ fun LibraryScreen(
                         tracks = activeArtist.tracks,
                         currentTrackId = currentTrackId,
                         favoriteIds = libraryState.favoriteIds,
+                        trackMoods = libraryState.trackMoods,
                         onBack = { selectedArtistName = null },
                         onPlayQueue = onPlayQueue,
                         onToggleFavorite = onToggleFavorite,
-                        onAddToPlaylist = { trackPendingPlaylist = it }
+                        onOpenMoodTagger = onOpenMoodTagger,
+                        onAddToPlaylist = onOpenAddToPlaylist
                     )
                 } else {
                     LazyColumn(
@@ -471,10 +488,12 @@ fun LibraryScreen(
                         tracks = activePlaylist.tracks,
                         currentTrackId = currentTrackId,
                         favoriteIds = libraryState.favoriteIds,
+                        trackMoods = libraryState.trackMoods,
                         onBack = { selectedPlaylistId = null },
                         onPlayQueue = onPlayQueue,
                         onToggleFavorite = onToggleFavorite,
-                        onAddToPlaylist = { trackPendingPlaylist = it },
+                        onOpenMoodTagger = onOpenMoodTagger,
+                        onAddToPlaylist = onOpenAddToPlaylist,
                         onRemoveFromCurrentPlaylist = { track ->
                             onRemoveTrackFromPlaylist(activePlaylist.playlist.id, track.id)
                         }
@@ -556,22 +575,6 @@ fun LibraryScreen(
             }
         )
     }
-
-    trackPendingPlaylist?.let { targetTrack ->
-        AddToPlaylistDialog(
-            track = targetTrack,
-            playlists = libraryState.playlists,
-            onDismiss = { trackPendingPlaylist = null },
-            onSelectPlaylist = { playlistId ->
-                onAddTrackToPlaylist(playlistId, targetTrack.id)
-                trackPendingPlaylist = null
-            },
-            onCreateNew = {
-                trackPendingPlaylist = null
-                showCreatePlaylistDialog = true
-            }
-        )
-    }
 }
 
 @Composable
@@ -581,9 +584,11 @@ private fun DrillDownTrackList(
     tracks: List<Track>,
     currentTrackId: Long?,
     favoriteIds: Set<Long>,
+    trackMoods: Map<Long, Set<MoodCategory>>,
     onBack: () -> Unit,
     onPlayQueue: (List<Track>, Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onOpenMoodTagger: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onRemoveFromCurrentPlaylist: ((Track) -> Unit)? = null
 ) {
@@ -628,9 +633,11 @@ private fun DrillDownTrackList(
             tracks = tracks,
             currentTrackId = currentTrackId,
             favoriteIds = favoriteIds,
+            trackMoods = trackMoods,
             emptyText = "Nenhuma faixa nesta lista.",
             onPlayAt = { idx -> onPlayQueue(tracks, idx) },
             onToggleFavorite = onToggleFavorite,
+            onOpenMoodTagger = onOpenMoodTagger,
             onAddToPlaylist = onAddToPlaylist,
             onRemoveFromPlaylist = onRemoveFromCurrentPlaylist
         )
@@ -642,9 +649,11 @@ private fun TrackListContent(
     tracks: List<Track>,
     currentTrackId: Long?,
     favoriteIds: Set<Long>,
+    trackMoods: Map<Long, Set<MoodCategory>>,
     emptyText: String,
     onPlayAt: (Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onOpenMoodTagger: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onRemoveFromPlaylist: ((Track) -> Unit)? = null
 ) {
@@ -669,6 +678,7 @@ private fun TrackListContent(
         itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
             val isCurrent = track.id == currentTrackId
             val isFavorite = track.id in favoriteIds
+            val moods = trackMoods[track.id].orEmpty()
             var menuExpanded by remember { mutableStateOf(false) }
 
             Row(
@@ -713,6 +723,14 @@ private fun TrackListContent(
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
                         }
+                        if (moods.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(moods.first().color)
+                            )
+                        }
                         Text(
                             text = "${track.artist} · ${formatDuration(track.durationMs)}",
                             style = MaterialTheme.typography.labelMedium,
@@ -742,6 +760,14 @@ private fun TrackListContent(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Etiquetar humor") },
+                            leadingIcon = { Icon(Icons.Rounded.LocalOffer, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenMoodTagger(track)
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("Adicionar à playlist") },
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
@@ -870,7 +896,7 @@ private fun PermissionRequestView(
 }
 
 @Composable
-private fun PlaylistNameDialog(
+fun PlaylistNameDialog(
     dialogTitle: String,
     initialName: String,
     confirmLabel: String,
@@ -905,10 +931,13 @@ private fun PlaylistNameDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddToPlaylistDialog(
+fun AddToPlaylistDialog(
     track: Track,
     playlists: List<PlaylistWithTracks>,
+    trackMoods: Set<MoodCategory>,
+    onToggleMood: (MoodCategory) -> Unit,
     onDismiss: () -> Unit,
     onSelectPlaylist: (Long) -> Unit,
     onCreateNew: () -> Unit
@@ -917,7 +946,7 @@ private fun AddToPlaylistDialog(
         onDismissRequest = onDismiss,
         title = { Text("Adicionar à playlist") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = track.title,
                     style = MaterialTheme.typography.labelMedium,
@@ -925,6 +954,7 @@ private fun AddToPlaylistDialog(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+
                 if (playlists.isEmpty()) {
                     Text("Você ainda não criou nenhuma playlist.")
                 } else {
@@ -950,6 +980,39 @@ private fun AddToPlaylistDialog(
                                 )
                             }
                         }
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                Text(
+                    text = "Etiquetas de humor desta faixa",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MoodCategory.entries.forEach { mood ->
+                        val selected = mood in trackMoods
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onToggleMood(mood) },
+                            label = { Text(mood.label, style = MaterialTheme.typography.labelSmall) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(mood.color)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = mood.color.copy(alpha = 0.24f)
+                            )
+                        )
                     }
                 }
             }

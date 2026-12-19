@@ -43,7 +43,8 @@ data class PlaybackUiState(
 
 class PlayerController(
     private val context: Context,
-    private val musicDao: MusicDao
+    private val musicDao: MusicDao,
+    private val audioLabEngine: AudioLabEngine
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val loopABController = LoopABController()
@@ -59,6 +60,11 @@ class PlayerController(
     private var activeQueue: List<Track> = emptyList()
     private var lyricsTreeUri: String? = null
 
+    // Combined volume gains so Sleep Timer fade-out and Smart Crossfade never conflict
+    private var sleepTimerVolumeGain: Float = 1f
+    private var crossfadeVolumeGain: Float = 1f
+    private var crossfadeFadeInPending: Boolean = false
+
     // 50% rule tracking state for the current track playback instance
     private var trackedPlayTrackId: Long? = null
     private var accumulatedListenMs: Long = 0L
@@ -70,17 +76,31 @@ class PlayerController(
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
-            if (isPlaying) startProgressLoop() else stopProgressLoop()
+            audioLabEngine.onMusicPlayingChanged(isPlaying)
+            if (isPlaying) {
+                startProgressLoop()
+            } else {
+                stopProgressLoop()
+                crossfadeVolumeGain = 1f
+                applyEffectiveVolume()
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            // If "Stop at end of track" Sleep Timer is active and the track finished automatically, pause cleanly
             if (sleepTimerController.state.stopAtEndOfTrack &&
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
             ) {
                 mediaController?.pause()
                 cancelSleepTimer()
+            } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                // Manual track change restores volume cleanly if user skipped during fade-out
+                restoreVolumeToFull()
+            } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                audioLabEngine.state.value.crossfadeSeconds > 0
+            ) {
+                crossfadeFadeInPending = true
             }
+
             resetLoopAndFiftyPercentTracker()
             syncStateFromPlayer()
             loadLyricsForCurrentTrack()
@@ -89,6 +109,9 @@ class PlayerController(
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED && sleepTimerController.state.stopAtEndOfTrack) {
                 cancelSleepTimer()
+            }
+            if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
+                restoreVolumeToFull()
             }
             syncStateFromPlayer()
         }
@@ -139,6 +162,7 @@ class PlayerController(
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         activeQueue = tracks
+        restoreVolumeToFull()
         resetLoopAndFiftyPercentTracker()
 
         val mediaItems = tracks.map { it.toMediaItem() }
@@ -152,6 +176,7 @@ class PlayerController(
     fun playTrackAtQueueIndex(index: Int) {
         val controller = mediaController ?: return
         if (index in 0 until controller.mediaItemCount) {
+            restoreVolumeToFull()
             resetLoopAndFiftyPercentTracker()
             controller.seekToDefaultPosition(index)
             controller.play()
@@ -201,12 +226,16 @@ class PlayerController(
     fun seekTo(positionMs: Long) {
         val controller = mediaController ?: return
         val safePos = positionMs.coerceAtLeast(0L)
+        crossfadeVolumeGain = 1f
+        crossfadeFadeInPending = false
+        applyEffectiveVolume()
         controller.seekTo(safePos)
         _state.update { it.copy(positionMs = safePos) }
     }
 
     fun skipNext() {
         val controller = mediaController ?: return
+        restoreVolumeToFull()
         if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
         } else if (controller.mediaItemCount > 0) {
@@ -217,6 +246,7 @@ class PlayerController(
 
     fun skipPrevious() {
         val controller = mediaController ?: return
+        restoreVolumeToFull()
         if (controller.currentPosition > 3_500L) {
             controller.seekTo(0L)
         } else if (controller.hasPreviousMediaItem()) {
@@ -260,7 +290,8 @@ class PlayerController(
 
     // --- Sleep Timer ---
     fun startSleepTimer(minutes: Int) {
-        mediaController?.volume = 1f
+        sleepTimerVolumeGain = 1f
+        applyEffectiveVolume()
         val updated = sleepTimerController.startMinutes(minutes)
         _state.update { it.copy(sleepTimer = updated) }
         startSleepTimerLoop()
@@ -269,7 +300,8 @@ class PlayerController(
     fun startSleepTimerEndOfTrack() {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
-        mediaController?.volume = 1f
+        sleepTimerVolumeGain = 1f
+        applyEffectiveVolume()
         val updated = sleepTimerController.startEndOfTrack()
         _state.update { it.copy(sleepTimer = updated) }
     }
@@ -277,9 +309,22 @@ class PlayerController(
     fun cancelSleepTimer() {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
-        mediaController?.volume = 1f
+        sleepTimerVolumeGain = 1f
+        applyEffectiveVolume()
         val updated = sleepTimerController.cancel()
         _state.update { it.copy(sleepTimer = updated) }
+    }
+
+    private fun restoreVolumeToFull() {
+        sleepTimerVolumeGain = 1f
+        crossfadeVolumeGain = 1f
+        crossfadeFadeInPending = false
+        mediaController?.volume = 1f
+    }
+
+    private fun applyEffectiveVolume() {
+        val effective = (sleepTimerVolumeGain * crossfadeVolumeGain).coerceIn(0f, 1f)
+        mediaController?.volume = effective
     }
 
     private fun startSleepTimerLoop() {
@@ -290,12 +335,14 @@ class PlayerController(
                 _state.update { it.copy(sleepTimer = tick.state) }
                 if (tick.shouldPauseNow) {
                     mediaController?.pause()
-                    mediaController?.volume = 1f
+                    sleepTimerVolumeGain = 1f
+                    applyEffectiveVolume()
                     break
                 } else {
-                    mediaController?.volume = tick.volumeMultiplier
+                    sleepTimerVolumeGain = tick.volumeMultiplier
+                    applyEffectiveVolume()
                 }
-                delay(500L)
+                delay(250L)
             }
         }
     }
@@ -361,7 +408,7 @@ class PlayerController(
 
     private fun startProgressLoop() {
         if (progressJob?.isActive == true) return
-        val tickMs = 250L
+        val tickMs = 150L
         progressJob = scope.launch {
             while (isActive) {
                 val controller = mediaController
@@ -375,6 +422,35 @@ class PlayerController(
                     val ab = loopABController.state
                     if (ab.shouldLoopBack(pos) && ab.pointAMs != null) {
                         controller.seekTo(ab.pointAMs)
+                    }
+
+                    // Enforce Smart Crossfade envelope (0..10s)
+                    val xfSec = audioLabEngine.state.value.crossfadeSeconds
+                    if (xfSec > 0 && duration > xfSec * 2_200L && !ab.isActive &&
+                        controller.repeatMode != Player.REPEAT_MODE_ONE
+                    ) {
+                        val fadeOutMs = xfSec * 1_000L
+                        val fadeInMs = (fadeOutMs / 2L).coerceAtLeast(500L)
+                        val remainingMs = (duration - pos).coerceAtLeast(0L)
+
+                        crossfadeVolumeGain = when {
+                            crossfadeFadeInPending && pos < fadeInMs -> {
+                                (0.15f + 0.85f * (pos.toFloat() / fadeInMs.toFloat())).coerceIn(0.15f, 1f)
+                            }
+                            remainingMs in 1..fadeOutMs && controller.hasNextMediaItem() -> {
+                                crossfadeFadeInPending = false
+                                (0.08f + 0.92f * (remainingMs.toFloat() / fadeOutMs.toFloat())).coerceIn(0.08f, 1f)
+                            }
+                            else -> {
+                                crossfadeFadeInPending = false
+                                1f
+                            }
+                        }
+                        applyEffectiveVolume()
+                    } else if (crossfadeVolumeGain != 1f) {
+                        crossfadeVolumeGain = 1f
+                        crossfadeFadeInPending = false
+                        applyEffectiveVolume()
                     }
 
                     // Enforce 50% valid play rule

@@ -51,6 +51,19 @@ data class MoodTagEntity(
     val arousal: Float = 0f
 )
 
+@Entity(
+    tableName = "track_moods",
+    primaryKeys = ["trackId", "moodKey"],
+    indices = [Index("trackId"), Index("moodKey")]
+)
+data class TrackMoodCrossRef(
+    val trackId: Long,
+    val moodKey: String,
+    val valence: Float,
+    val arousal: Float,
+    val taggedAt: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "mood_checkins")
 data class MoodCheckInEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,

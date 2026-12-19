@@ -26,18 +26,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.personal.musicapp.audio.ReverbLevel
+import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.ui.MainViewModel
 import com.personal.musicapp.ui.games.GamesScreen
 import com.personal.musicapp.ui.lab.LabScreen
+import com.personal.musicapp.ui.library.AddToPlaylistDialog
 import com.personal.musicapp.ui.library.LibraryScreen
+import com.personal.musicapp.ui.library.PlaylistNameDialog
+import com.personal.musicapp.ui.mood.DailyCheckInDialog
 import com.personal.musicapp.ui.mood.MoodScreen
+import com.personal.musicapp.ui.mood.TrackMoodTagDialog
 import com.personal.musicapp.ui.player.PlayerScreen
 import com.personal.musicapp.ui.settings.SettingsScreen
 import com.personal.musicapp.ui.stats.StatsScreen
@@ -63,11 +71,33 @@ fun AppNavigation(
 ) {
     val libraryState by viewModel.libraryState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val dspState by viewModel.dspState.collectAsStateWithLifecycle()
     val preferences by viewModel.userPreferences.collectAsStateWithLifecycle()
     val extractedPalette by viewModel.extractedPalette.collectAsStateWithLifecycle()
+    val shouldPromptDailyCheckIn by viewModel.shouldPromptDailyCheckIn.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.LIBRARY) }
     var isPlayerExpanded by rememberSaveable { mutableStateOf(false) }
+
+    // Shared modal states accessible from Player, Library, and Mood tabs
+    var trackForMoodTagger by remember { mutableStateOf<Track?>(null) }
+    var trackForAddToPlaylist by remember { mutableStateOf<Track?>(null) }
+    var showCreatePlaylistForTrack by remember { mutableStateOf(false) }
+    var showManualCheckIn by remember { mutableStateOf(false) }
+
+    val playAndOpenPlayer: (List<Track>, Int) -> Unit = { tracks, index ->
+        if (tracks.isNotEmpty()) {
+            viewModel.playTracks(tracks, index)
+            isPlayerExpanded = true
+        }
+    }
+
+    val hasActiveDsp = dspState.audio8DEnabled ||
+        dspState.eqEnabled ||
+        dspState.reverbLevel != ReverbLevel.OFF ||
+        dspState.speed != 1.0f ||
+        dspState.pitch != 1.0f ||
+        dspState.ambientVolumes.values.any { it > 0.01f }
 
     BackHandler(enabled = isPlayerExpanded) {
         isPlayerExpanded = false
@@ -78,7 +108,7 @@ fun AppNavigation(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 Column {
-                    if (playbackState.currentTrack != null) {
+                    if (playbackState.currentTrack != null && !isPlayerExpanded) {
                         MiniPlayer(
                             playbackState = playbackState,
                             onExpand = { isPlayerExpanded = true },
@@ -128,19 +158,47 @@ fun AppNavigation(
                     onRequestPermission = onRequestPermission,
                     onRescan = viewModel::scanLibrary,
                     onSearchChange = viewModel::updateSearchQuery,
-                    onPlayQueue = viewModel::playTracks,
+                    onPlayQueue = playAndOpenPlayer,
                     onToggleFavorite = viewModel::toggleFavorite,
+                    onOpenMoodTagger = { trackForMoodTagger = it },
+                    onOpenAddToPlaylist = { trackForAddToPlaylist = it },
                     onCreatePlaylist = viewModel::createPlaylist,
                     onRenamePlaylist = viewModel::renamePlaylist,
                     onDeletePlaylist = viewModel::deletePlaylist,
-                    onAddTrackToPlaylist = viewModel::addTrackToPlaylist,
                     onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
                     modifier = contentModifier
                 )
 
-                AppDestination.LAB -> LabScreen(modifier = contentModifier)
+                AppDestination.LAB -> LabScreen(
+                    dspState = dspState,
+                    onApplyPreset = viewModel::applyDspPreset,
+                    onSpeedChange = viewModel::setDspSpeed,
+                    onPitchChange = viewModel::setDspPitch,
+                    onToggleLinkSpeedPitch = viewModel::setDspLinkSpeedPitch,
+                    onSelectReverb = viewModel::setDspReverb,
+                    onToggleEq = viewModel::setDspEqEnabled,
+                    onEqBandChange = viewModel::setDspEqBand,
+                    onResetEq = viewModel::resetDspEq,
+                    onToggleAudio8D = viewModel::setAudio8DEnabled,
+                    onAudio8DRotationChange = viewModel::setAudio8DRotationHz,
+                    onAmbientVolumeChange = viewModel::setAmbientVolume,
+                    onCrossfadeChange = viewModel::setCrossfadeSeconds,
+                    modifier = contentModifier
+                )
 
-                AppDestination.MOOD -> MoodScreen(modifier = contentModifier)
+                AppDestination.MOOD -> MoodScreen(
+                    allTracks = libraryState.allTracks,
+                    trackMoods = libraryState.trackMoods,
+                    recentCheckIns = libraryState.moodCheckIns,
+                    onOpenDailyCheckIn = { showManualCheckIn = true },
+                    onPlayMoodQueue = { mood ->
+                        val queue = viewModel.buildQueueForMood(mood)
+                        playAndOpenPlayer(queue, 0)
+                    },
+                    onPlayTracks = playAndOpenPlayer,
+                    onOpenMoodTagger = { trackForMoodTagger = it },
+                    modifier = contentModifier
+                )
 
                 AppDestination.GAMES -> GamesScreen(
                     targetFps = preferences.gameTargetFps,
@@ -166,16 +224,23 @@ fun AppNavigation(
             }
         }
 
+        // Full-screen 100% opaque Player overlay strictly above Scaffold & BottomBar
         AnimatedVisibility(
             visible = isPlayerExpanded && playbackState.currentTrack != null,
             enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
+            exit = slideOutVertically(targetOffsetY = { it }),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(20f)
         ) {
-            val currentId = playbackState.currentTrack?.id
+            val currentTrack = playbackState.currentTrack
+            val currentId = currentTrack?.id
             PlayerScreen(
                 playbackState = playbackState,
                 paletteTintColor = extractedPalette?.backgroundTint,
                 isFavorite = currentId != null && currentId in libraryState.favoriteIds,
+                trackMoods = currentId?.let { libraryState.trackMoods[it] }.orEmpty(),
+                hasActiveDsp = hasActiveDsp,
                 hasLyricsFolderPermission = !preferences.lyricsTreeUri.isNullOrBlank(),
                 onCollapse = { isPlayerExpanded = false },
                 onTogglePlayPause = { viewModel.playerController.togglePlayPause() },
@@ -185,6 +250,8 @@ fun AppNavigation(
                 onToggleShuffle = { viewModel.playerController.toggleShuffle() },
                 onCycleRepeat = { viewModel.playerController.cycleRepeatMode() },
                 onToggleFavorite = viewModel::toggleFavorite,
+                onOpenMoodTagger = { trackForMoodTagger = it },
+                onOpenAddToPlaylist = { trackForAddToPlaylist = it },
                 onSetLoopA = { viewModel.playerController.setLoopPointA() },
                 onSetLoopB = { viewModel.playerController.setLoopPointB() },
                 onClearLoopAB = { viewModel.playerController.clearLoopAB() },
@@ -194,8 +261,83 @@ fun AppNavigation(
                 onPlayQueueIndex = { viewModel.playerController.playTrackAtQueueIndex(it) },
                 onMoveQueueItem = { from, to -> viewModel.playerController.moveQueueItem(from, to) },
                 onRemoveFromQueue = { viewModel.playerController.removeFromQueue(it) },
-                onPickLyricsFolder = onPickLyricsFolder
+                onPickLyricsFolder = onPickLyricsFolder,
+                onNavigateToLab = {
+                    isPlayerExpanded = false
+                    currentTab = AppDestination.LAB
+                }
             )
         }
+    }
+
+    // Shared Track Mood Tagger Dialog
+    trackForMoodTagger?.let { targetTrack ->
+        TrackMoodTagDialog(
+            track = targetTrack,
+            selectedMoods = libraryState.trackMoods[targetTrack.id].orEmpty(),
+            onToggleMood = { mood -> viewModel.toggleTrackMood(targetTrack.id, mood) },
+            onDismiss = { trackForMoodTagger = null }
+        )
+    }
+
+    // Shared Add to Playlist Dialog (also includes quick Mood chips!)
+    trackForAddToPlaylist?.let { targetTrack ->
+        AddToPlaylistDialog(
+            track = targetTrack,
+            playlists = libraryState.playlists,
+            trackMoods = libraryState.trackMoods[targetTrack.id].orEmpty(),
+            onToggleMood = { mood -> viewModel.toggleTrackMood(targetTrack.id, mood) },
+            onDismiss = { trackForAddToPlaylist = null },
+            onSelectPlaylist = { playlistId ->
+                viewModel.addTrackToPlaylist(playlistId, targetTrack.id)
+                trackForAddToPlaylist = null
+            },
+            onCreateNew = {
+                showCreatePlaylistForTrack = true
+            }
+        )
+    }
+
+    if (showCreatePlaylistForTrack) {
+        PlaylistNameDialog(
+            dialogTitle = "Nova playlist",
+            initialName = "",
+            confirmLabel = "Criar",
+            onDismiss = { showCreatePlaylistForTrack = false },
+            onConfirm = { name ->
+                viewModel.createPlaylist(name)
+                showCreatePlaylistForTrack = false
+            }
+        )
+    }
+
+    // Daily Check-in Modal (first launch of the day or triggered manually from Mood tab)
+    val showCheckInModal = showManualCheckIn ||
+        (hasAudioPermission && libraryState.allTracks.isNotEmpty() && shouldPromptDailyCheckIn)
+
+    if (showCheckInModal) {
+        DailyCheckInDialog(
+            onSelectMood = { mood ->
+                showManualCheckIn = false
+                val queue = viewModel.recordDailyCheckIn(mood)
+                playAndOpenPlayer(queue, 0)
+            },
+            onPlayBalancedMix = {
+                showManualCheckIn = false
+                viewModel.dismissDailyCheckInForToday()
+                val queue = viewModel.buildBalancedMixQueue()
+                playAndOpenPlayer(queue, 0)
+            },
+            onOpenEmotionalMap = {
+                showManualCheckIn = false
+                viewModel.dismissDailyCheckInForToday()
+                isPlayerExpanded = false
+                currentTab = AppDestination.MOOD
+            },
+            onDismissForToday = {
+                showManualCheckIn = false
+                viewModel.dismissDailyCheckInForToday()
+            }
+        )
     }
 }

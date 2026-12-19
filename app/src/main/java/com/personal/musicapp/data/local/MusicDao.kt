@@ -101,12 +101,46 @@ interface MusicDao {
     @Query("SELECT COUNT(*) FROM play_history")
     fun observeTotalPlays(): Flow<Int>
 
-    // --- Moods (ready for Phase 2) ---
+    // --- Moods & Daily Check-ins (Phase 2) ---
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMoodCheckIn(checkIn: MoodCheckInEntity)
 
-    @Query("SELECT * FROM mood_checkins ORDER BY timestamp DESC")
-    fun observeMoodCheckIns(): Flow<List<MoodCheckInEntity>>
+    @Query("SELECT * FROM mood_checkins ORDER BY timestamp DESC LIMIT :limit")
+    fun observeMoodCheckIns(limit: Int = 60): Flow<List<MoodCheckInEntity>>
+
+    @Query("SELECT * FROM track_moods")
+    fun observeAllTrackMoods(): Flow<List<TrackMoodCrossRef>>
+
+    @Query("SELECT * FROM track_moods WHERE trackId = :trackId AND moodKey = :moodKey LIMIT 1")
+    suspend fun getTrackMood(trackId: Long, moodKey: String): TrackMoodCrossRef?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackMood(ref: TrackMoodCrossRef)
+
+    @Query("DELETE FROM track_moods WHERE trackId = :trackId AND moodKey = :moodKey")
+    suspend fun deleteTrackMood(trackId: Long, moodKey: String)
+
+    @Transaction
+    suspend fun toggleTrackMood(
+        trackId: Long,
+        moodKey: String,
+        valence: Float,
+        arousal: Float
+    ) {
+        val existing = getTrackMood(trackId, moodKey)
+        if (existing != null) {
+            deleteTrackMood(trackId, moodKey)
+        } else {
+            upsertTrackMood(
+                TrackMoodCrossRef(
+                    trackId = trackId,
+                    moodKey = moodKey,
+                    valence = valence,
+                    arousal = arousal
+                )
+            )
+        }
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMoodTag(tag: MoodTagEntity)

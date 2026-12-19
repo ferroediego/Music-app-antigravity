@@ -1,20 +1,25 @@
 package com.personal.musicapp.audio
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.personal.musicapp.MainActivity
+import com.personal.musicapp.MusicApplication
 
 /**
  * Foreground MediaSessionService backed by ExoPlayer.
- * Provides uninterrupted background playback, lock-screen controls,
- * notification actions, and Bluetooth AVRCP integration on Android 14 (API 34).
+ * Injects the custom Audio8DProcessor into the AudioSink and binds ExoPlayer
+ * to AudioLabEngine for real-time DSP (Speed/Pitch, Equalizer, PresetReverb, AmbientMixer).
  */
 class MusicPlaybackService : MediaSessionService() {
 
@@ -24,16 +29,34 @@ class MusicPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
+        val audioLabEngine = (application as MusicApplication).audioLabEngine
+
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(audioLabEngine.audio8DProcessor))
+                    .build()
+            }
+        }
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, renderersFactory)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+
+        audioLabEngine.attachPlayer(player)
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -62,6 +85,7 @@ class MusicPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        (application as? MusicApplication)?.audioLabEngine?.detachPlayer()
         mediaSession?.run {
             player.release()
             release()
