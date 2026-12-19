@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.personal.musicapp.data.model.TrackSortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -21,15 +22,23 @@ enum class ThemeMode {
     AMOLED
 }
 
+enum class GameQualityMode(val label: String) {
+    LIGHT("Leve"),
+    BALANCED("Equilibrada")
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.AMOLED,
     val useDynamicAlbumColors: Boolean = true,
     val accentColorArgb: Long = 0xFF7C5CFFL,
     val dailyCheckInEnabled: Boolean = true,
     val gameTargetFps: Int = 60,
+    val gameQualityMode: GameQualityMode = GameQualityMode.LIGHT,
     val lyricsTreeUri: String? = null,
     val lastCheckInDate: String? = null,
-    val crossfadeSeconds: Int = 0
+    val fadeOutSeconds: Int = 0,
+    val fadeInSeconds: Int = 0,
+    val trackSortOrder: TrackSortOrder = TrackSortOrder.NAME_ASC
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -40,23 +49,41 @@ class UserPreferencesRepository(private val context: Context) {
         val ACCENT_COLOR_ARGB = longPreferencesKey("accent_color_argb")
         val DAILY_CHECKIN_ENABLED = booleanPreferencesKey("daily_checkin_enabled")
         val GAME_TARGET_FPS = intPreferencesKey("game_target_fps")
+        val GAME_QUALITY_MODE = stringPreferencesKey("game_quality_mode")
         val LYRICS_TREE_URI = stringPreferencesKey("lyrics_tree_uri")
         val LAST_CHECKIN_DATE = stringPreferencesKey("last_checkin_date")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
+        val FADE_OUT_SECONDS = intPreferencesKey("fade_out_seconds")
+        val FADE_IN_SECONDS = intPreferencesKey("fade_in_seconds")
+        val TRACK_SORT_ORDER = stringPreferencesKey("track_sort_order")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
         val themeName = prefs[Keys.THEME_MODE] ?: ThemeMode.AMOLED.name
         val themeMode = runCatching { ThemeMode.valueOf(themeName) }.getOrDefault(ThemeMode.AMOLED)
+
+        val qualityName = prefs[Keys.GAME_QUALITY_MODE] ?: GameQualityMode.LIGHT.name
+        val gameQuality = runCatching { GameQualityMode.valueOf(qualityName) }.getOrDefault(GameQualityMode.LIGHT)
+
+        val sortName = prefs[Keys.TRACK_SORT_ORDER] ?: TrackSortOrder.NAME_ASC.name
+        val sortOrder = runCatching { TrackSortOrder.valueOf(sortName) }.getOrDefault(TrackSortOrder.NAME_ASC)
+
+        val legacyCrossfade = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 10)
+        val fadeOut = (prefs[Keys.FADE_OUT_SECONDS] ?: legacyCrossfade).coerceIn(0, 10)
+        val fadeIn = (prefs[Keys.FADE_IN_SECONDS] ?: legacyCrossfade).coerceIn(0, 10)
+
         UserPreferences(
             themeMode = themeMode,
             useDynamicAlbumColors = prefs[Keys.DYNAMIC_ALBUM_COLORS] ?: true,
             accentColorArgb = prefs[Keys.ACCENT_COLOR_ARGB] ?: 0xFF7C5CFFL,
             dailyCheckInEnabled = prefs[Keys.DAILY_CHECKIN_ENABLED] ?: true,
             gameTargetFps = prefs[Keys.GAME_TARGET_FPS] ?: 60,
+            gameQualityMode = gameQuality,
             lyricsTreeUri = prefs[Keys.LYRICS_TREE_URI],
             lastCheckInDate = prefs[Keys.LAST_CHECKIN_DATE],
-            crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 10)
+            fadeOutSeconds = fadeOut,
+            fadeInSeconds = fadeIn,
+            trackSortOrder = sortOrder
         )
     }
 
@@ -80,6 +107,10 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.GAME_TARGET_FPS] = fps.coerceIn(30, 60) }
     }
 
+    suspend fun setGameQualityMode(mode: GameQualityMode) {
+        context.dataStore.edit { it[Keys.GAME_QUALITY_MODE] = mode.name }
+    }
+
     suspend fun setLyricsTreeUri(uriString: String?) {
         context.dataStore.edit { prefs ->
             if (uriString.isNullOrBlank()) {
@@ -94,7 +125,15 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.LAST_CHECKIN_DATE] = isoDate }
     }
 
-    suspend fun setCrossfadeSeconds(seconds: Int) {
-        context.dataStore.edit { it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(0, 10) }
+    suspend fun setFadeOutSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.FADE_OUT_SECONDS] = seconds.coerceIn(0, 10) }
+    }
+
+    suspend fun setFadeInSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.FADE_IN_SECONDS] = seconds.coerceIn(0, 10) }
+    }
+
+    suspend fun setTrackSortOrder(order: TrackSortOrder) {
+        context.dataStore.edit { it[Keys.TRACK_SORT_ORDER] = order.name }
     }
 }

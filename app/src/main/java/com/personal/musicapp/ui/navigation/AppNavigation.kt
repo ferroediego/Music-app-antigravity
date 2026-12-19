@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personal.musicapp.audio.ReverbLevel
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.ui.MainViewModel
+import com.personal.musicapp.ui.components.FullTrackInfoDialog
 import com.personal.musicapp.ui.games.GamesScreen
 import com.personal.musicapp.ui.lab.LabScreen
 import com.personal.musicapp.ui.library.AddToPlaylistDialog
@@ -54,7 +55,7 @@ private enum class AppDestination(
     val label: String,
     val icon: ImageVector
 ) {
-    LIBRARY("Biblioteca", Icons.Rounded.LibraryMusic),
+    LIBRARY("Músicas", Icons.Rounded.LibraryMusic),
     LAB("Lab", Icons.Rounded.GraphicEq),
     MOOD("Humor", Icons.Rounded.Mood),
     GAMES("Jogos", Icons.Rounded.SportsEsports),
@@ -72,6 +73,7 @@ fun AppNavigation(
     val libraryState by viewModel.libraryState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val dspState by viewModel.dspState.collectAsStateWithLifecycle()
+    val customPresets by viewModel.customDspPresets.collectAsStateWithLifecycle()
     val preferences by viewModel.userPreferences.collectAsStateWithLifecycle()
     val extractedPalette by viewModel.extractedPalette.collectAsStateWithLifecycle()
     val shouldPromptDailyCheckIn by viewModel.shouldPromptDailyCheckIn.collectAsStateWithLifecycle()
@@ -79,7 +81,8 @@ fun AppNavigation(
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.LIBRARY) }
     var isPlayerExpanded by rememberSaveable { mutableStateOf(false) }
 
-    // Shared modal states accessible from Player, Library, and Mood tabs
+    // Shared modal states accessible from Player, Library, Mood, and Stats tabs
+    var trackForInfoDialogId by remember { mutableStateOf<Long?>(null) }
     var trackForMoodTagger by remember { mutableStateOf<Track?>(null) }
     var trackForAddToPlaylist by remember { mutableStateOf<Track?>(null) }
     var showCreatePlaylistForTrack by remember { mutableStateOf(false) }
@@ -97,7 +100,9 @@ fun AppNavigation(
         dspState.reverbLevel != ReverbLevel.OFF ||
         dspState.speed != 1.0f ||
         dspState.pitch != 1.0f ||
-        dspState.ambientVolumes.values.any { it > 0.01f }
+        dspState.ambientVolumes.values.any { it > 0.01f } ||
+        dspState.fadeOutSeconds > 0 ||
+        dspState.fadeInSeconds > 0
 
     BackHandler(enabled = isPlayerExpanded) {
         isPlayerExpanded = false
@@ -136,7 +141,7 @@ fun AppNavigation(
                                         fontSize = 10.sp,
                                         maxLines = 1,
                                         softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Clip
                                     )
                                 },
                                 alwaysShowLabel = true
@@ -158,8 +163,10 @@ fun AppNavigation(
                     onRequestPermission = onRequestPermission,
                     onRescan = viewModel::scanLibrary,
                     onSearchChange = viewModel::updateSearchQuery,
+                    onSelectSortOrder = viewModel::setTrackSortOrder,
                     onPlayQueue = playAndOpenPlayer,
                     onToggleFavorite = viewModel::toggleFavorite,
+                    onOpenTrackInfo = { trackForInfoDialogId = it.id },
                     onOpenMoodTagger = { trackForMoodTagger = it },
                     onOpenAddToPlaylist = { trackForAddToPlaylist = it },
                     onCreatePlaylist = viewModel::createPlaylist,
@@ -171,7 +178,13 @@ fun AppNavigation(
 
                 AppDestination.LAB -> LabScreen(
                     dspState = dspState,
+                    customPresets = customPresets,
                     onApplyPreset = viewModel::applyDspPreset,
+                    onApplyCustomPreset = viewModel::applyCustomDspPreset,
+                    onSaveCustomPreset = viewModel::saveCurrentAsCustomPreset,
+                    onRenameCustomPreset = viewModel::renameCustomDspPreset,
+                    onOverwriteCustomPreset = viewModel::overwriteCustomDspPreset,
+                    onDeleteCustomPreset = viewModel::deleteCustomDspPreset,
                     onSpeedChange = viewModel::setDspSpeed,
                     onPitchChange = viewModel::setDspPitch,
                     onToggleLinkSpeedPitch = viewModel::setDspLinkSpeedPitch,
@@ -182,7 +195,8 @@ fun AppNavigation(
                     onToggleAudio8D = viewModel::setAudio8DEnabled,
                     onAudio8DRotationChange = viewModel::setAudio8DRotationHz,
                     onAmbientVolumeChange = viewModel::setAmbientVolume,
-                    onCrossfadeChange = viewModel::setCrossfadeSeconds,
+                    onFadeOutChange = viewModel::setFadeOutSeconds,
+                    onFadeInChange = viewModel::setFadeInSeconds,
                     modifier = contentModifier
                 )
 
@@ -206,8 +220,14 @@ fun AppNavigation(
                 )
 
                 AppDestination.STATS -> StatsScreen(
-                    totalPlays = libraryState.totalPlays,
-                    recentHistory = libraryState.recentHistory,
+                    allHistory = libraryState.allPlayHistory,
+                    allTracks = libraryState.allTracks,
+                    trackMoods = libraryState.trackMoods,
+                    moodCheckIns = libraryState.moodCheckIns,
+                    onPlayTracks = playAndOpenPlayer,
+                    onOpenTrackInfo = { trackForInfoDialogId = it.id },
+                    onOpenMoodTagger = { trackForMoodTagger = it },
+                    onOpenAddToPlaylist = { trackForAddToPlaylist = it },
                     modifier = contentModifier
                 )
 
@@ -218,6 +238,7 @@ fun AppNavigation(
                     onSelectAccentColor = viewModel::setAccentColor,
                     onToggleDailyCheckIn = viewModel::setDailyCheckInEnabled,
                     onSelectGameFps = viewModel::setGameTargetFps,
+                    onSelectGameQuality = viewModel::setGameQualityMode,
                     onPickLyricsFolder = onPickLyricsFolder,
                     modifier = contentModifier
                 )
@@ -250,6 +271,7 @@ fun AppNavigation(
                 onToggleShuffle = { viewModel.playerController.toggleShuffle() },
                 onCycleRepeat = { viewModel.playerController.cycleRepeatMode() },
                 onToggleFavorite = viewModel::toggleFavorite,
+                onOpenTrackInfo = { trackForInfoDialogId = it.id },
                 onOpenMoodTagger = { trackForMoodTagger = it },
                 onOpenAddToPlaylist = { trackForAddToPlaylist = it },
                 onSetLoopA = { viewModel.playerController.setLoopPointA() },
@@ -266,6 +288,22 @@ fun AppNavigation(
                     isPlayerExpanded = false
                     currentTab = AppDestination.LAB
                 }
+            )
+        }
+    }
+
+    // Shared Full Track Info & Local Room Tag Editor Modal
+    trackForInfoDialogId?.let { targetId ->
+        val resolvedTrack = libraryState.allTracks.firstOrNull { it.id == targetId }
+            ?: playbackState.currentTrack?.takeIf { it.id == targetId }
+        if (resolvedTrack != null) {
+            FullTrackInfoDialog(
+                track = resolvedTrack,
+                trackMeta = libraryState.trackMetaMap[targetId],
+                overrideEntity = libraryState.trackOverrides[targetId],
+                onSaveTagOverride = viewModel::saveTrackMetadataOverride,
+                onClearTrackHistory = viewModel::clearTrackPlayHistory,
+                onDismiss = { trackForInfoDialogId = null }
             )
         }
     }

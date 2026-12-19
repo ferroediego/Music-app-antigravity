@@ -33,6 +33,7 @@ class MediaStoreScanner(private val context: Context) {
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.MIME_TYPE,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.IS_MUSIC
         )
@@ -59,6 +60,7 @@ class MediaStoreScanner(private val context: Context) {
             val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val dateModifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
             val isMusicCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_MUSIC)
 
@@ -85,6 +87,7 @@ class MediaStoreScanner(private val context: Context) {
                 val rawAlbum = cursor.getString(albumCol).orEmpty().trim()
                 val durationMs = cursor.getLong(durationCol)
                 val dateAdded = cursor.getLong(dateAddedCol)
+                val dateModified = cursor.getLong(dateModifiedCol)
                 val sizeBytes = cursor.getLong(sizeCol)
 
                 val file = File(filePath)
@@ -125,6 +128,7 @@ class MediaStoreScanner(private val context: Context) {
                         folderPath = folderPath,
                         mimeType = mimeType,
                         dateAddedSec = dateAdded,
+                        dateModifiedSec = dateModified,
                         sizeBytes = sizeBytes
                     )
                 )

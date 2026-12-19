@@ -60,10 +60,10 @@ class PlayerController(
     private var activeQueue: List<Track> = emptyList()
     private var lyricsTreeUri: String? = null
 
-    // Combined volume gains so Sleep Timer fade-out and Smart Crossfade never conflict
+    // Combined volume gains: effectiveVolume = transitionVolumeGain * sleepTimerVolumeGain
     private var sleepTimerVolumeGain: Float = 1f
-    private var crossfadeVolumeGain: Float = 1f
-    private var crossfadeFadeInPending: Boolean = false
+    private var transitionVolumeGain: Float = 1f
+    private var fadeInPending: Boolean = false
 
     // 50% rule tracking state for the current track playback instance
     private var trackedPlayTrackId: Long? = null
@@ -81,8 +81,11 @@ class PlayerController(
                 startProgressLoop()
             } else {
                 stopProgressLoop()
-                crossfadeVolumeGain = 1f
-                applyEffectiveVolume()
+                // Restore transition gain cleanly when paused outside an active transition
+                if (!fadeInPending) {
+                    transitionVolumeGain = 1f
+                    applyEffectiveVolume()
+                }
             }
         }
 
@@ -92,13 +95,21 @@ class PlayerController(
             ) {
                 mediaController?.pause()
                 cancelSleepTimer()
-            } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
-                // Manual track change restores volume cleanly if user skipped during fade-out
+            } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                // Trigger fade-in ONLY on natural auto-transition at end of previous track
+                val fadeInSec = audioLabEngine.state.value.fadeInSeconds
+                if (fadeInSec > 0) {
+                    fadeInPending = true
+                    transitionVolumeGain = 0f
+                    applyEffectiveVolume()
+                } else {
+                    fadeInPending = false
+                    transitionVolumeGain = 1f
+                    applyEffectiveVolume()
+                }
+            } else {
+                // Manual seek / skip / playlist change: restore full volume immediately
                 restoreVolumeToFull()
-            } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
-                audioLabEngine.state.value.crossfadeSeconds > 0
-            ) {
-                crossfadeFadeInPending = true
             }
 
             resetLoopAndFiftyPercentTracker()
@@ -226,8 +237,8 @@ class PlayerController(
     fun seekTo(positionMs: Long) {
         val controller = mediaController ?: return
         val safePos = positionMs.coerceAtLeast(0L)
-        crossfadeVolumeGain = 1f
-        crossfadeFadeInPending = false
+        transitionVolumeGain = 1f
+        fadeInPending = false
         applyEffectiveVolume()
         controller.seekTo(safePos)
         _state.update { it.copy(positionMs = safePos) }
@@ -315,15 +326,24 @@ class PlayerController(
         _state.update { it.copy(sleepTimer = updated) }
     }
 
+    fun onFadeSettingsChanged() {
+        val dsp = audioLabEngine.state.value
+        if (dsp.fadeOutSeconds == 0 && dsp.fadeInSeconds == 0) {
+            transitionVolumeGain = 1f
+            fadeInPending = false
+            applyEffectiveVolume()
+        }
+    }
+
     private fun restoreVolumeToFull() {
         sleepTimerVolumeGain = 1f
-        crossfadeVolumeGain = 1f
-        crossfadeFadeInPending = false
+        transitionVolumeGain = 1f
+        fadeInPending = false
         mediaController?.volume = 1f
     }
 
     private fun applyEffectiveVolume() {
-        val effective = (sleepTimerVolumeGain * crossfadeVolumeGain).coerceIn(0f, 1f)
+        val effective = (sleepTimerVolumeGain * transitionVolumeGain).coerceIn(0f, 1f)
         mediaController?.volume = effective
     }
 
@@ -408,10 +428,11 @@ class PlayerController(
 
     private fun startProgressLoop() {
         if (progressJob?.isActive == true) return
-        val tickMs = 150L
         progressJob = scope.launch {
+            var lastTickElapsedMs = 250L
             while (isActive) {
                 val controller = mediaController
+                var nextDelayMs = 250L
                 if (controller != null && controller.isPlaying) {
                     val pos = controller.currentPosition.coerceAtLeast(0L)
                     val duration = controller.duration.takeIf { it > 0 }
@@ -424,36 +445,28 @@ class PlayerController(
                         controller.seekTo(ab.pointAMs)
                     }
 
-                    // Enforce Smart Crossfade envelope (0..10s)
-                    val xfSec = audioLabEngine.state.value.crossfadeSeconds
-                    if (xfSec > 0 && duration > xfSec * 2_200L && !ab.isActive &&
-                        controller.repeatMode != Player.REPEAT_MODE_ONE
-                    ) {
-                        val fadeOutMs = xfSec * 1_000L
-                        val fadeInMs = (fadeOutMs / 2L).coerceAtLeast(500L)
-                        val remainingMs = (duration - pos).coerceAtLeast(0L)
-
-                        crossfadeVolumeGain = when {
-                            crossfadeFadeInPending && pos < fadeInMs -> {
-                                (0.15f + 0.85f * (pos.toFloat() / fadeInMs.toFloat())).coerceIn(0.15f, 1f)
-                            }
-                            remainingMs in 1..fadeOutMs && controller.hasNextMediaItem() -> {
-                                crossfadeFadeInPending = false
-                                (0.08f + 0.92f * (remainingMs.toFloat() / fadeOutMs.toFloat())).coerceIn(0.08f, 1f)
-                            }
-                            else -> {
-                                crossfadeFadeInPending = false
-                                1f
-                            }
-                        }
-                        applyEffectiveVolume()
-                    } else if (crossfadeVolumeGain != 1f) {
-                        crossfadeVolumeGain = 1f
-                        crossfadeFadeInPending = false
+                    // Enforce perceptual quadratic Fade-out / Fade-in with adaptive 50ms / 250ms polling
+                    val dsp = audioLabEngine.state.value
+                    val fadeEval = FadeTransitionCalculator.evaluate(
+                        positionMs = pos,
+                        durationMs = duration,
+                        fadeOutSeconds = dsp.fadeOutSeconds,
+                        fadeInSeconds = dsp.fadeInSeconds,
+                        fadeInActive = fadeInPending,
+                        hasNextTrack = controller.hasNextMediaItem(),
+                        loopABActive = ab.isActive,
+                        repeatOneActive = controller.repeatMode == Player.REPEAT_MODE_ONE
+                    )
+                    fadeInPending = fadeEval.keepFadeInActive
+                    if (transitionVolumeGain != fadeEval.gain) {
+                        transitionVolumeGain = fadeEval.gain
                         applyEffectiveVolume()
                     }
+                    if (fadeEval.inActiveWindow) {
+                        nextDelayMs = 50L
+                    }
 
-                    // Enforce 50% valid play rule
+                    // Enforce strict 50% valid play rule (real elapsed listening time only)
                     val track = _state.value.currentTrack
                     if (track != null && duration > 0L) {
                         if (trackedPlayTrackId != track.id) {
@@ -462,7 +475,7 @@ class PlayerController(
                             playRecordedForCurrentSession = false
                         }
                         if (!playRecordedForCurrentSession) {
-                            accumulatedListenMs += tickMs
+                            accumulatedListenMs += lastTickElapsedMs
                             val thresholdMs = (duration * 0.50).toLong().coerceAtLeast(10_000L)
                             if (accumulatedListenMs >= thresholdMs) {
                                 playRecordedForCurrentSession = true
@@ -486,7 +499,8 @@ class PlayerController(
                         )
                     }
                 }
-                delay(tickMs)
+                lastTickElapsedMs = nextDelayMs
+                delay(nextDelayMs)
             }
         }
     }

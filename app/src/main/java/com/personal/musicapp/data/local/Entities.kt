@@ -86,3 +86,39 @@ data class PlayHistoryEntity(
     val playedAt: Long = System.currentTimeMillis(),
     val durationListenedMs: Long
 )
+
+@Entity(tableName = "custom_dsp_presets")
+data class CustomDspPresetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val speed: Float = 1.0f,
+    val pitch: Float = 1.0f,
+    val linkSpeedPitch: Boolean = false,
+    val reverbPreset: String = "OFF",
+    val eqEnabled: Boolean = false,
+    val eqBandsSerialized: String = "",
+    val audio8DEnabled: Boolean = false,
+    val audio8DRotationHz: Float = 0.14f,
+    val rainVolume: Float = 0f,
+    val windVolume: Float = 0f,
+    val fireplaceVolume: Float = 0f,
+    val vinylVolume: Float = 0f,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "track_metadata_overrides")
+data class TrackMetadataOverrideEntity(
+    @PrimaryKey val trackId: Long,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val albumArtist: String? = null,
+    val composer: String? = null,
+    val genre: String? = null,
+    val lyricist: String? = null,
+    val trackNumber: String? = null,
+    val discNumber: String? = null,
+    val year: String? = null,
+    val comment: String? = null,
+    val updatedAt: Long = System.currentTimeMillis()
+)

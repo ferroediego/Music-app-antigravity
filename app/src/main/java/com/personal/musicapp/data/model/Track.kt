@@ -18,6 +18,7 @@ data class Track(
     val folderPath: String,
     val mimeType: String,
     val dateAddedSec: Long,
+    val dateModifiedSec: Long = 0L,
     val sizeBytes: Long
 ) {
     val formatLabel: String

@@ -6,23 +6,19 @@ App pessoal nativo para Android desenvolvido em **Kotlin + Jetpack Compose + Mat
 
 ### Fase 1 (Completa)
 - **Motor de Áudio Media3**: `MusicPlaybackService` (`MediaSessionService` + `ExoPlayer`) em foreground com controles na notificação, tela de bloqueio e Bluetooth.
-- **Player em Tela Cheia 100% Opaco**: Abertura automática ao tocar qualquer faixa, layout minimalista limpo com capa quadrada, ações rápidas (Favoritar, Etiquetar Humor, Playlist, Info, Menu `•••` com Loop A–B recolhível), slider fino, 5 controles inferiores (incluindo BottomSheet de **Volume / Saída de Áudio** e atalho direto para o **Lab**), Sleep Timer com restauração segura de volume, Fila reordenável e Letras sincronizadas `.lrc`.
-- **Biblioteca Offline**: Scanner `MediaStore` (MP3, FLAC, WAV, OGG, M4A, OPUS, AAC), capas embutidas com cache leve Coil (4 GB RAM), busca rápida e 5 abas (**Músicas**, **Pastas**, **Álbuns**, **Artistas**, **Playlists** com criar/editar/excluir no Room).
-- **Tema Dinâmico & CI/CD**: Modos **AMOLED**, **Escuro**, **Claro** e **Sistema** + `Palette` em `Dispatchers.Default` + GitHub Actions (`.github/workflows/build-apk.yml`).
+- **Player em Tela Cheia 100% Opaco**: Abertura automática ao tocar qualquer faixa, layout minimalista com capa quadrada, ações rápidas, slider fino, Loop A–B recolhível, 5 controles inferiores (Volume/Saída de Áudio + atalho Lab), Sleep Timer com restauração segura de volume, Fila reordenável e Letras `.lrc`.
+- **Biblioteca Offline**: Scanner `MediaStore` (MP3, FLAC, WAV, OGG, M4A, OPUS, AAC), capas embutidas com cache leve Coil (4 GB RAM), busca rápida e 5 abas (**Músicas**, **Pastas**, **Álbuns**, **Artistas**, **Playlists**).
 
 ### Fase 2 (Completa — DSP & Humor)
-- **Laboratório de Áudio (aba `Lab`)**:
-  - Sliders independentes de **Velocidade e Tom (Pitch)** (`0.50x–2.00x`) + toggle **Vincular Velocidade + Tom**.
-  - **Presets de 1 toque**: `Normal`, `Speed Up`, `Slowed + Reverb`, `Nightcore`.
-  - **Reverb & Equalizador nativos** ligados ao `audioSessionId` do ExoPlayer (`PresetReverb` com `AuxEffectInfo` + `Equalizer` seguro).
-  - **Áudio 8D real**: `Audio8DProcessor` (`BaseAudioProcessor` customizado) com panning estéreo senoidal e controle de velocidade de rotação.
-  - **Camadas de Som Ambiente**: `AmbientMixer` com os 4 loops offline (`rain.wav`, `wind.wav`, `fireplace.wav`, `vinyl.wav`) pausando automaticamente com a música.
-  - **Crossfade Inteligente**: transição suave configurável de `0s` a `10s`.
-- **Sistema de Humor & Mapa Emocional 2D (aba `Humor`)**:
-  - Etiquetas no Room (`TrackMoodCrossRef` com migração segura `v1 → v2`) acessíveis pelo Player, menu `⋮` da Biblioteca e modal de Playlist.
-  - **Check-in Diário** na primeira abertura do dia (e manual na aba Humor) com os 6 humores + **"Não sei"** (mix equilibrado ou Mapa 2D).
-  - **Mapa Emocional 2D interativo** (Valência × Intensidade) com cursor arrastável e reprodução instantânea das faixas mais próximas.
+- **Laboratório de Áudio (`Lab`)**: Speed/Pitch independentes + vínculo, 4 presets padrão (`Normal`, `Speed Up`, `Slowed + Reverb`, `Nightcore`), `PresetReverb` + `Equalizer` nativos, `Audio8DProcessor` real e `AmbientMixer` (Chuva, Vento, Lareira, Vinil pausando junto com a música).
+- **Sistema de Humor & Mapa Emocional 2D (`Humor`)**: Etiquetas no Room (`TrackMoodCrossRef`), Check-in Diário (com opção *"Não sei"*) e Mapa Emocional 2D interativo.
 
-### Fase 3 (Próxima Etapa)
+### Fase 3 (Completa — Presets Manuais, Fade, Stats/Card, Info Completa, Ordenação & Ajustes)
+- **Presets Manuais de 1 Toque (Room v3 `MIGRATION_2_3`)**: Salvar, aplicar em 1 toque, renomear, sobrescrever e excluir presets completos (Speed, Pitch, Reverb, EQ, 8D e volumes ambiente).
+- **Transição Suave Quadrática (Fade-out → Fade-in)**: Sliders independentes `0s–10s`, curva perceptual $t^2$, fade-in exclusivo em transições automáticas (`MEDIA_ITEM_TRANSITION_REASON_AUTO`), clamp para faixas curtas e polling adaptativo (`50ms` nas janelas de fade / `250ms` fora delas).
+- **Aba Estatísticas (`Stats`) + Gerador de Card Compartilhável**: Cards de período (`Esta semana`, Mês, Ano, `Tempo todo`), navegação de períodos anteriores, alternância Músicas/Artistas/Histórico, humor dominante, Shuffle, busca, e modal de Card com Top `5/10/15/20`, 6 paletas, `HorizontalPager` (2 estilos), **SALVAR** via `MediaStore` (`Pictures/PulseMusic` com `IS_PENDING`) e **COMPARTILHAR** via `FileProvider`.
+- **Informações Completas da Música (`i`) + Edição Local de Tags**: Extração técnica via `MediaMetadataRetriever` e `MediaExtractor` em `Dispatchers.IO` (com `release()` em `finally` e canais formatados sem valores negativos), capa ampliável, datas convertidas de segundos para ms, limpeza de histórico da faixa e edição local segura no Room (`TrackMetadataOverrideEntity`).
+- **Ordenação Automática & Ajustes**: 9 critérios de ordenação persistidos no DataStore, 8 cores de destaque minimalistas, temas `Claro`/`Escuro`/`AMOLED`, Check-in Diário e controles de desempenho (`30/60 FPS` e Qualidade 3D `Leve`/`Equilibrada`).
+
+### Fase 4 (Próxima Etapa)
 - **Experiências / Jogos Offline**: WebView com ciclo de vida otimizado de RAM rodando `flower_field`, `endless_road`, `flappy` e `zen_bubbles` (`three.min.js` já empacotado).
-- **Estatísticas Avançadas**: Gráficos Semana / Mês / Ano sobre o histórico Room (regra dos 50% já ativa).

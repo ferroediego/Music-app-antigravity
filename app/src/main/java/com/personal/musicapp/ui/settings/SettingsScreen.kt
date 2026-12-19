@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.personal.musicapp.data.prefs.GameQualityMode
 import com.personal.musicapp.data.prefs.ThemeMode
 import com.personal.musicapp.data.prefs.UserPreferences
 import com.personal.musicapp.ui.theme.PresetAccents
@@ -46,6 +47,7 @@ fun SettingsScreen(
     onSelectAccentColor: (Long) -> Unit,
     onToggleDailyCheckIn: (Boolean) -> Unit,
     onSelectGameFps: (Int) -> Unit,
+    onSelectGameQuality: (GameQualityMode) -> Unit,
     onPickLyricsFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -61,16 +63,16 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    text = "Personalização visual e otimização Galaxy A23",
+                    text = "Personalização visual, humor e desempenho Galaxy A23 4G",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // Theme Mode section
+        // 1. Visual Theme & Colors
         item {
-            SettingsCard(title = "Aparência") {
+            SettingsCard(title = "Tema Visual & Cores do App") {
                 Text(
                     text = "Tema da interface",
                     style = MaterialTheme.typography.bodyMedium,
@@ -82,10 +84,9 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val modes = listOf(
-                        ThemeMode.AMOLED to "AMOLED",
-                        ThemeMode.DARK to "Escuro",
                         ThemeMode.LIGHT to "Claro",
-                        ThemeMode.SYSTEM to "Sistema"
+                        ThemeMode.DARK to "Escuro",
+                        ThemeMode.AMOLED to "AMOLED"
                     )
                     modes.forEach { (mode, label) ->
                         FilterChip(
@@ -105,11 +106,11 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Cores dinâmicas da capa",
+                            text = "Usar cor dinâmica da capa do álbum",
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Extrai o tom dominante da capa em Dispatchers.Default (Palette API)",
+                            text = "Extrai o tom da capa em Dispatchers.Default (Palette API)",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -123,39 +124,50 @@ fun SettingsScreen(
                 Spacer(Modifier.height(14.dp))
 
                 Text(
-                    text = "Cor de destaque padrão",
+                    text = "Cores de destaque minimalistas (8 opções)",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PresetAccents.forEach { argb ->
-                        val selected = preferences.accentColorArgb == argb
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color(argb))
-                                .then(
-                                    if (selected) {
-                                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .clickable { onSelectAccentColor(argb) },
-                            contentAlignment = Alignment.Center
+                Spacer(Modifier.height(10.dp))
+
+                // 4x2 grid of 8 minimalist accent swatches
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PresetAccents.chunked(4).forEach { rowColors ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selecionado",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            rowColors.forEach { argb ->
+                                val selected = preferences.accentColorArgb == argb
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(argb))
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(
+                                                    2.5.dp,
+                                                    MaterialTheme.colorScheme.onSurface,
+                                                    CircleShape
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable { onSelectAccentColor(argb) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selecionado",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -163,12 +175,89 @@ fun SettingsScreen(
             }
         }
 
-        // Lyrics folder (Android 14 Scoped Storage helper)
+        // 2. Mood & Daily Check-in
+        item {
+            SettingsCard(title = "Humor") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Check-in Diário automático",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Exibe o modal \"Como está seu humor hoje?\" na primeira abertura do dia",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.dailyCheckInEnabled,
+                        onCheckedChange = onToggleDailyCheckIn
+                    )
+                }
+            }
+        }
+
+        // 3. Performance (Galaxy A23 4G / Snapdragon 680 / 4 GB RAM)
+        item {
+            SettingsCard(title = "Desempenho (Snapdragon 680 · 4 GB RAM)") {
+                Text(
+                    text = "Limite de FPS para a aba de Jogos",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "30 FPS reduz uso de bateria e prioriza o áudio DSP sem cortes.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilterChip(
+                        selected = preferences.gameTargetFps == 30,
+                        onClick = { onSelectGameFps(30) },
+                        label = { Text("30 FPS (Economia)") }
+                    )
+                    FilterChip(
+                        selected = preferences.gameTargetFps == 60,
+                        onClick = { onSelectGameFps(60) },
+                        label = { Text("60 FPS (Fluido)") }
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = "Qualidade dos cenários 3D",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "Define resolução e densidade de partículas nos cenários WebGL offline.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GameQualityMode.entries.forEach { quality ->
+                        FilterChip(
+                            selected = preferences.gameQualityMode == quality,
+                            onClick = { onSelectGameQuality(quality) },
+                            label = { Text(quality.label) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Offline Lyrics SAF Helper
         item {
             SettingsCard(title = "Letras Offline (.lrc)") {
                 Text(
                     text = if (preferences.lyricsTreeUri.isNullOrBlank()) {
-                        "O app busca automaticamente arquivos .lrc na mesma pasta da música. No Android 14, você também pode autorizar sua pasta de músicas abaixo para garantir leitura sob Scoped Storage."
+                        "O app busca automaticamente arquivos .lrc na mesma pasta da música. No Android 14, você pode autorizar sua pasta de músicas abaixo para leitura sob Scoped Storage."
                     } else {
                         "Pasta de letras autorizada via SAF ativa. Arquivos .lrc serão lidos normalmente no Android 14."
                     },
@@ -187,63 +276,14 @@ fun SettingsScreen(
             }
         }
 
-        // Performance & Phase 2 preferences
-        item {
-            SettingsCard(title = "Desempenho e Módulos") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Check-in emocional diário",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Ativa lembrete discreto na aba Humor (Fase 2)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = preferences.dailyCheckInEnabled,
-                        onCheckedChange = onToggleDailyCheckIn
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Text(
-                    text = "Limite de FPS dos jogos 3D (Snapdragon 680 / 4 GB RAM)",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = "Use 30 FPS para economizar bateria e manter o áudio DSP sem cortes.",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(30, 60).forEach { fps ->
-                        FilterChip(
-                            selected = preferences.gameTargetFps == fps,
-                            onClick = { onSelectGameFps(fps) },
-                            label = { Text("$fps FPS") }
-                        )
-                    }
-                }
-            }
-        }
-
         item {
             SettingsCard(title = "Sobre a Build") {
                 Text(
-                    text = "Pulse Music · Fase 1 (Completa)",
+                    text = "Pulse Music · Fase 3 Completa",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Motor Media3 ExoPlayer + MediaSessionService · Coil cache leve (4 GB RAM) · 100% offline · Android 14 (API 34).",
+                    text = "Media3 ExoPlayer + DSP/8D + Presets Manuais + Stats/Card + Humor 2D · 100% offline · Android 14 (API 34).",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

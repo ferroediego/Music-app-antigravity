@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -66,6 +67,18 @@ interface MusicDao {
         )
     }
 
+    @Query("DELETE FROM play_history WHERE trackId = :trackId")
+    suspend fun deletePlayHistoryForTrack(trackId: Long)
+
+    @Transaction
+    suspend fun clearTrackPlayHistory(trackId: Long) {
+        deletePlayHistoryForTrack(trackId)
+        val current = getTrackMeta(trackId)
+        if (current != null) {
+            upsertTrackMeta(current.copy(playCount = 0, lastPlayedAt = null))
+        }
+    }
+
     // --- Playlists ---
     @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
@@ -95,6 +108,9 @@ interface MusicDao {
     @Insert
     suspend fun insertPlayHistory(entry: PlayHistoryEntity)
 
+    @Query("SELECT * FROM play_history ORDER BY playedAt DESC")
+    fun observeAllPlayHistory(): Flow<List<PlayHistoryEntity>>
+
     @Query("SELECT * FROM play_history ORDER BY playedAt DESC LIMIT :limit")
     fun observeRecentHistory(limit: Int = 50): Flow<List<PlayHistoryEntity>>
 
@@ -106,7 +122,7 @@ interface MusicDao {
     suspend fun insertMoodCheckIn(checkIn: MoodCheckInEntity)
 
     @Query("SELECT * FROM mood_checkins ORDER BY timestamp DESC LIMIT :limit")
-    fun observeMoodCheckIns(limit: Int = 60): Flow<List<MoodCheckInEntity>>
+    fun observeMoodCheckIns(limit: Int = 120): Flow<List<MoodCheckInEntity>>
 
     @Query("SELECT * FROM track_moods")
     fun observeAllTrackMoods(): Flow<List<TrackMoodCrossRef>>
@@ -147,4 +163,30 @@ interface MusicDao {
 
     @Query("SELECT * FROM mood_tags")
     fun observeAllMoodTags(): Flow<List<MoodTagEntity>>
+
+    // --- Custom DSP Presets (Phase 3) ---
+    @Query("SELECT * FROM custom_dsp_presets ORDER BY createdAt ASC")
+    fun observeCustomDspPresets(): Flow<List<CustomDspPresetEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCustomDspPreset(preset: CustomDspPresetEntity): Long
+
+    @Update
+    suspend fun updateCustomDspPreset(preset: CustomDspPresetEntity)
+
+    @Query("UPDATE custom_dsp_presets SET name = :newName WHERE id = :presetId")
+    suspend fun renameCustomDspPreset(presetId: Long, newName: String)
+
+    @Query("DELETE FROM custom_dsp_presets WHERE id = :presetId")
+    suspend fun deleteCustomDspPreset(presetId: Long)
+
+    // --- Local Track Metadata Overrides (Phase 3) ---
+    @Query("SELECT * FROM track_metadata_overrides")
+    fun observeAllTrackOverrides(): Flow<List<TrackMetadataOverrideEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackOverride(overrideEntity: TrackMetadataOverrideEntity)
+
+    @Query("DELETE FROM track_metadata_overrides WHERE trackId = :trackId")
+    suspend fun deleteTrackOverride(trackId: Long)
 }

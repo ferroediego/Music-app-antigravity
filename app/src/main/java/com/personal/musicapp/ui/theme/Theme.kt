@@ -22,12 +22,14 @@ import androidx.core.view.WindowCompat
 import com.personal.musicapp.data.prefs.ThemeMode
 
 val PresetAccents = listOf(
-    0xFF7C5CFFL, // Violet
-    0xFF00C2A8L, // Teal
+    0xFF7C5CFFL, // Violeta
+    0xFF00C2A8L, // Turquesa
     0xFFFF6B6BL, // Coral
-    0xFF3B82F6L, // Blue
-    0xFFF59E0BL, // Amber
-    0xFFEC4899L  // Rose
+    0xFF3B82F6L, // Azul
+    0xFFF59E0BL, // Âmbar
+    0xFFEC4899L, // Rosa
+    0xFF10B981L, // Esmeralda
+    0xFF06B6D4L  // Ciano
 )
 
 private val AppTypography = Typography(

@@ -127,6 +127,7 @@ fun PlayerScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
     onOpenAddToPlaylist: (Track) -> Unit,
     onSetLoopA: () -> Unit,
@@ -146,7 +147,6 @@ fun PlayerScreen(
     var centerMode by rememberSaveable { mutableStateOf(PlayerCenterMode.ARTWORK) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showAudioOutputSheet by remember { mutableStateOf(false) }
-    var showTrackInfoDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showLoopBar by rememberSaveable { mutableStateOf(false) }
 
@@ -435,7 +435,7 @@ fun PlayerScreen(
                     }
 
                     IconButton(
-                        onClick = { showTrackInfoDialog = true },
+                        onClick = { onOpenTrackInfo(track) },
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
@@ -748,13 +748,6 @@ fun PlayerScreen(
 
     if (showAudioOutputSheet) {
         AudioOutputBottomSheet(onDismiss = { showAudioOutputSheet = false })
-    }
-
-    if (showTrackInfoDialog) {
-        TrackInfoDialog(
-            track = track,
-            onDismiss = { showTrackInfoDialog = false }
-        )
     }
 }
 

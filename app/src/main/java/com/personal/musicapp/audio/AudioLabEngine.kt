@@ -13,6 +13,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.personal.musicapp.data.local.CustomDspPresetEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +62,7 @@ data class DspUiState(
     val pitch: Float = 1.0f,
     val linkSpeedPitch: Boolean = false,
     val activePreset: DspPreset = DspPreset.NORMAL,
+    val activeCustomPresetId: Long? = null,
     val reverbLevel: ReverbLevel = ReverbLevel.OFF,
     val eqEnabled: Boolean = false,
     val eqBands: List<EqBandState> = emptyList(),
@@ -69,13 +71,14 @@ data class DspUiState(
     val audio8DEnabled: Boolean = false,
     val audio8DRotationHz: Float = 0.14f,
     val ambientVolumes: Map<AmbientLayer, Float> = AmbientLayer.entries.associateWith { 0f },
-    val crossfadeSeconds: Int = 0
+    val fadeOutSeconds: Int = 0,
+    val fadeInSeconds: Int = 0
 )
 
 /**
  * Shared real-time DSP engine coordinating ExoPlayer PlaybackParameters,
  * native Android Equalizer & PresetReverb, custom Audio8DProcessor, AmbientMixer,
- * and Smart Crossfade settings.
+ * custom manual presets, and Fade-out/Fade-in transition settings.
  */
 @OptIn(UnstableApi::class)
 class AudioLabEngine(context: Context) {
@@ -88,6 +91,7 @@ class AudioLabEngine(context: Context) {
     private var equalizer: Equalizer? = null
     private var presetReverb: PresetReverb? = null
     private var currentAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var pendingEqBandLevels: Map<Short, Short> = emptyMap()
 
     private val _state = MutableStateFlow(DspUiState())
     val state: StateFlow<DspUiState> = _state.asStateFlow()
@@ -132,7 +136,7 @@ class AudioLabEngine(context: Context) {
     fun setLinkSpeedPitch(linked: Boolean) {
         _state.update { current ->
             val newPitch = if (linked) current.speed else current.pitch
-            current.copy(linkSpeedPitch = linked, pitch = newPitch)
+            current.copy(linkSpeedPitch = linked, pitch = newPitch, activeCustomPresetId = null)
         }
         val st = _state.value
         applyPlaybackParametersToPlayer(st.speed, st.pitch)
@@ -145,7 +149,8 @@ class AudioLabEngine(context: Context) {
             current.copy(
                 speed = clamped,
                 pitch = newPitch,
-                activePreset = DspPreset.CUSTOM
+                activePreset = DspPreset.CUSTOM,
+                activeCustomPresetId = null
             )
         }
         val st = _state.value
@@ -159,7 +164,8 @@ class AudioLabEngine(context: Context) {
             current.copy(
                 speed = newSpeed,
                 pitch = clamped,
-                activePreset = DspPreset.CUSTOM
+                activePreset = DspPreset.CUSTOM,
+                activeCustomPresetId = null
             )
         }
         val st = _state.value
@@ -174,7 +180,8 @@ class AudioLabEngine(context: Context) {
                         speed = 1.0f,
                         pitch = 1.0f,
                         reverbLevel = ReverbLevel.OFF,
-                        activePreset = DspPreset.NORMAL
+                        activePreset = DspPreset.NORMAL,
+                        activeCustomPresetId = null
                     )
                 }
             }
@@ -184,7 +191,8 @@ class AudioLabEngine(context: Context) {
                         speed = 1.20f,
                         pitch = 1.15f,
                         reverbLevel = ReverbLevel.OFF,
-                        activePreset = DspPreset.SPEED_UP
+                        activePreset = DspPreset.SPEED_UP,
+                        activeCustomPresetId = null
                     )
                 }
             }
@@ -195,7 +203,8 @@ class AudioLabEngine(context: Context) {
                         pitch = 0.85f,
                         linkSpeedPitch = true,
                         reverbLevel = ReverbLevel.MEDIUM_HALL,
-                        activePreset = DspPreset.SLOWED_REVERB
+                        activePreset = DspPreset.SLOWED_REVERB,
+                        activeCustomPresetId = null
                     )
                 }
             }
@@ -206,7 +215,8 @@ class AudioLabEngine(context: Context) {
                         pitch = 1.25f,
                         linkSpeedPitch = true,
                         reverbLevel = ReverbLevel.OFF,
-                        activePreset = DspPreset.NIGHTCORE
+                        activePreset = DspPreset.NIGHTCORE,
+                        activeCustomPresetId = null
                     )
                 }
             }
@@ -217,6 +227,86 @@ class AudioLabEngine(context: Context) {
         applyReverbToPlayer(st.reverbLevel)
     }
 
+    fun applyCustomPreset(preset: CustomDspPresetEntity) {
+        val reverb = runCatching { ReverbLevel.valueOf(preset.reverbPreset) }
+            .getOrDefault(ReverbLevel.OFF)
+        val parsedEq = DspPresetSerializer.deserializeEqBands(preset.eqBandsSerialized)
+        pendingEqBandLevels = parsedEq
+
+        val ambientMap = mapOf(
+            AmbientLayer.RAIN to preset.rainVolume.coerceIn(0f, 1f),
+            AmbientLayer.WIND to preset.windVolume.coerceIn(0f, 1f),
+            AmbientLayer.FIREPLACE to preset.fireplaceVolume.coerceIn(0f, 1f),
+            AmbientLayer.VINYL to preset.vinylVolume.coerceIn(0f, 1f)
+        )
+
+        audio8DProcessor.enabled = preset.audio8DEnabled
+        audio8DProcessor.rotationHz = preset.audio8DRotationHz.coerceIn(0.05f, 0.50f)
+
+        ambientMap.forEach { (layer, vol) ->
+            ambientMixer.setLayerVolume(layer, vol)
+        }
+
+        _state.update { current ->
+            val updatedBands = current.eqBands.map { band ->
+                val target = parsedEq[band.index] ?: band.levelMb
+                band.copy(levelMb = target.coerceIn(band.minMb, band.maxMb))
+            }
+            current.copy(
+                speed = preset.speed.coerceIn(0.50f, 2.00f),
+                pitch = preset.pitch.coerceIn(0.50f, 2.00f),
+                linkSpeedPitch = preset.linkSpeedPitch,
+                activePreset = DspPreset.CUSTOM,
+                activeCustomPresetId = preset.id,
+                reverbLevel = reverb,
+                eqEnabled = preset.eqEnabled,
+                eqBands = updatedBands,
+                audio8DEnabled = preset.audio8DEnabled,
+                audio8DRotationHz = preset.audio8DRotationHz.coerceIn(0.05f, 0.50f),
+                ambientVolumes = ambientMap
+            )
+        }
+
+        val st = _state.value
+        applyPlaybackParametersToPlayer(st.speed, st.pitch)
+        applyReverbToPlayer(reverb)
+        runOnMain {
+            runCatching {
+                equalizer?.let { eq ->
+                    eq.enabled = preset.eqEnabled
+                    parsedEq.forEach { (idx, lvl) ->
+                        if (idx in 0 until eq.numberOfBands) {
+                            val range = eq.bandLevelRange
+                            val minMb = range.getOrElse(0) { (-1500).toShort() }
+                            val maxMb = range.getOrElse(1) { (1500).toShort() }
+                            eq.setBandLevel(idx, lvl.coerceIn(minMb, maxMb))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun captureCurrentAsPresetEntity(name: String, existingId: Long = 0L): CustomDspPresetEntity {
+        val st = _state.value
+        return CustomDspPresetEntity(
+            id = existingId,
+            name = name.trim(),
+            speed = st.speed,
+            pitch = st.pitch,
+            linkSpeedPitch = st.linkSpeedPitch,
+            reverbPreset = st.reverbLevel.name,
+            eqEnabled = st.eqEnabled,
+            eqBandsSerialized = DspPresetSerializer.serializeEqBands(st.eqBands),
+            audio8DEnabled = st.audio8DEnabled,
+            audio8DRotationHz = st.audio8DRotationHz,
+            rainVolume = st.ambientVolumes[AmbientLayer.RAIN] ?: 0f,
+            windVolume = st.ambientVolumes[AmbientLayer.WIND] ?: 0f,
+            fireplaceVolume = st.ambientVolumes[AmbientLayer.FIREPLACE] ?: 0f,
+            vinylVolume = st.ambientVolumes[AmbientLayer.VINYL] ?: 0f
+        )
+    }
+
     fun setReverbLevel(level: ReverbLevel) {
         _state.update {
             it.copy(
@@ -225,14 +315,15 @@ class AudioLabEngine(context: Context) {
                     DspPreset.NORMAL
                 } else {
                     DspPreset.CUSTOM
-                }
+                },
+                activeCustomPresetId = null
             )
         }
         applyReverbToPlayer(level)
     }
 
     fun setEqEnabled(enabled: Boolean) {
-        _state.update { it.copy(eqEnabled = enabled) }
+        _state.update { it.copy(eqEnabled = enabled, activeCustomPresetId = null) }
         runOnMain {
             runCatching { equalizer?.enabled = enabled }
         }
@@ -247,7 +338,7 @@ class AudioLabEngine(context: Context) {
                     band
                 }
             }
-            current.copy(eqBands = updated)
+            current.copy(eqBands = updated, activeCustomPresetId = null)
         }
         runOnMain {
             runCatching {
@@ -257,8 +348,12 @@ class AudioLabEngine(context: Context) {
     }
 
     fun resetEqFlat() {
+        pendingEqBandLevels = emptyMap()
         _state.update { current ->
-            current.copy(eqBands = current.eqBands.map { it.copy(levelMb = 0) })
+            current.copy(
+                eqBands = current.eqBands.map { it.copy(levelMb = 0) },
+                activeCustomPresetId = null
+            )
         }
         runOnMain {
             runCatching {
@@ -273,25 +368,32 @@ class AudioLabEngine(context: Context) {
 
     fun setAudio8DEnabled(enabled: Boolean) {
         audio8DProcessor.enabled = enabled
-        _state.update { it.copy(audio8DEnabled = enabled) }
+        _state.update { it.copy(audio8DEnabled = enabled, activeCustomPresetId = null) }
     }
 
     fun setAudio8DRotationHz(hz: Float) {
         val clamped = hz.coerceIn(0.05f, 0.50f)
         audio8DProcessor.rotationHz = clamped
-        _state.update { it.copy(audio8DRotationHz = clamped) }
+        _state.update { it.copy(audio8DRotationHz = clamped, activeCustomPresetId = null) }
     }
 
     fun setAmbientVolume(layer: AmbientLayer, volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
         ambientMixer.setLayerVolume(layer, clamped)
         _state.update { current ->
-            current.copy(ambientVolumes = current.ambientVolumes + (layer to clamped))
+            current.copy(
+                ambientVolumes = current.ambientVolumes + (layer to clamped),
+                activeCustomPresetId = null
+            )
         }
     }
 
-    fun setCrossfadeSeconds(seconds: Int) {
-        _state.update { it.copy(crossfadeSeconds = seconds.coerceIn(0, 10)) }
+    fun setFadeOutSeconds(seconds: Int) {
+        _state.update { it.copy(fadeOutSeconds = seconds.coerceIn(0, 10)) }
+    }
+
+    fun setFadeInSeconds(seconds: Int) {
+        _state.update { it.copy(fadeInSeconds = seconds.coerceIn(0, 10)) }
     }
 
     fun onMusicPlayingChanged(isPlaying: Boolean) {
@@ -305,7 +407,6 @@ class AudioLabEngine(context: Context) {
         releaseNativeEffects()
         currentAudioSessionId = sessionId
 
-        // Initialize Equalizer safely
         var eqOk = false
         val bands = mutableListOf<EqBandState>()
         runCatching {
@@ -318,13 +419,16 @@ class AudioLabEngine(context: Context) {
             for (i in 0 until eq.numberOfBands) {
                 val idx = i.toShort()
                 val freqHz = (eq.getCenterFreq(idx) / 1000).coerceAtLeast(30)
-                val targetLevel = existingBands[idx]?.levelMb ?: eq.getBandLevel(idx)
-                eq.setBandLevel(idx, targetLevel.coerceIn(minMb, maxMb))
+                val targetLevel = pendingEqBandLevels[idx]
+                    ?: existingBands[idx]?.levelMb
+                    ?: eq.getBandLevel(idx)
+                val clamped = targetLevel.coerceIn(minMb, maxMb)
+                eq.setBandLevel(idx, clamped)
                 bands.add(
                     EqBandState(
                         index = idx,
                         centerFreqHz = freqHz,
-                        levelMb = targetLevel.coerceIn(minMb, maxMb),
+                        levelMb = clamped,
                         minMb = minMb,
                         maxMb = maxMb
                     )
@@ -335,7 +439,6 @@ class AudioLabEngine(context: Context) {
             eqOk = true
         }
 
-        // Initialize PresetReverb safely
         var reverbOk = false
         runCatching {
             val rev = PresetReverb(0, sessionId)

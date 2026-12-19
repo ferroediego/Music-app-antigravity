@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,7 +34,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -55,6 +59,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -62,6 +67,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -82,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personal.musicapp.data.model.MoodCategory
 import com.personal.musicapp.data.model.Track
+import com.personal.musicapp.data.model.TrackSortOrder
 import com.personal.musicapp.ui.LibraryUiState
 import com.personal.musicapp.ui.PlaylistWithTracks
 import com.personal.musicapp.ui.components.ArtworkImage
@@ -95,6 +102,7 @@ private enum class LibraryTab(val label: String) {
     PLAYLISTS("Playlists")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     libraryState: LibraryUiState,
@@ -103,8 +111,10 @@ fun LibraryScreen(
     onRequestPermission: () -> Unit,
     onRescan: () -> Unit,
     onSearchChange: (String) -> Unit,
+    onSelectSortOrder: (TrackSortOrder) -> Unit,
     onPlayQueue: (List<Track>, Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
     onOpenAddToPlaylist: (Track) -> Unit,
     onCreatePlaylist: (String) -> Unit,
@@ -122,9 +132,10 @@ fun LibraryScreen(
     var selectedArtistName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    // Dialog states
+    // Dialog & Sheet states
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var playlistPendingRename by remember { mutableStateOf<PlaylistWithTracks?>(null) }
+    var showSortSheet by remember { mutableStateOf(false) }
 
     if (!hasAudioPermission) {
         PermissionRequestView(
@@ -135,7 +146,7 @@ fun LibraryScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Header + Search
+        // Header + Sort + Rescan
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -143,16 +154,18 @@ fun LibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Biblioteca",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${libraryState.allTracks.size} faixas locais offline",
+                    text = "${libraryState.allTracks.size} faixas · ${libraryState.sortOrder.label}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,6 +175,13 @@ fun LibraryScreen(
                             .size(22.dp)
                             .padding(end = 4.dp),
                         strokeWidth = 2.dp
+                    )
+                }
+                IconButton(onClick = { showSortSheet = true }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Sort,
+                        contentDescription = "Ordenar faixas",
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
                 IconButton(onClick = onRescan) {
@@ -275,6 +295,7 @@ fun LibraryScreen(
                     },
                     onPlayAt = { idx -> onPlayQueue(displayTracks, idx) },
                     onToggleFavorite = onToggleFavorite,
+                    onOpenTrackInfo = onOpenTrackInfo,
                     onOpenMoodTagger = onOpenMoodTagger,
                     onAddToPlaylist = onOpenAddToPlaylist
                 )
@@ -291,8 +312,10 @@ fun LibraryScreen(
                         favoriteIds = libraryState.favoriteIds,
                         trackMoods = libraryState.trackMoods,
                         onBack = { selectedFolderPath = null },
+                        onOpenSort = { showSortSheet = true },
                         onPlayQueue = onPlayQueue,
                         onToggleFavorite = onToggleFavorite,
+                        onOpenTrackInfo = onOpenTrackInfo,
                         onOpenMoodTagger = onOpenMoodTagger,
                         onAddToPlaylist = onOpenAddToPlaylist
                     )
@@ -357,8 +380,10 @@ fun LibraryScreen(
                         favoriteIds = libraryState.favoriteIds,
                         trackMoods = libraryState.trackMoods,
                         onBack = { selectedAlbumId = null },
+                        onOpenSort = { showSortSheet = true },
                         onPlayQueue = onPlayQueue,
                         onToggleFavorite = onToggleFavorite,
+                        onOpenTrackInfo = onOpenTrackInfo,
                         onOpenMoodTagger = onOpenMoodTagger,
                         onAddToPlaylist = onOpenAddToPlaylist
                     )
@@ -423,8 +448,10 @@ fun LibraryScreen(
                         favoriteIds = libraryState.favoriteIds,
                         trackMoods = libraryState.trackMoods,
                         onBack = { selectedArtistName = null },
+                        onOpenSort = { showSortSheet = true },
                         onPlayQueue = onPlayQueue,
                         onToggleFavorite = onToggleFavorite,
+                        onOpenTrackInfo = onOpenTrackInfo,
                         onOpenMoodTagger = onOpenMoodTagger,
                         onAddToPlaylist = onOpenAddToPlaylist
                     )
@@ -490,8 +517,10 @@ fun LibraryScreen(
                         favoriteIds = libraryState.favoriteIds,
                         trackMoods = libraryState.trackMoods,
                         onBack = { selectedPlaylistId = null },
+                        onOpenSort = { showSortSheet = true },
                         onPlayQueue = onPlayQueue,
                         onToggleFavorite = onToggleFavorite,
+                        onOpenTrackInfo = onOpenTrackInfo,
                         onOpenMoodTagger = onOpenMoodTagger,
                         onAddToPlaylist = onOpenAddToPlaylist,
                         onRemoveFromCurrentPlaylist = { track ->
@@ -550,6 +579,67 @@ fun LibraryScreen(
         }
     }
 
+    if (showSortSheet) {
+        ModalBottomSheet(onDismissRequest = { showSortSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Ordenar faixas automaticamente",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                TrackSortOrder.entries.forEach { order ->
+                    val isSelected = libraryState.sortOrder == order
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                onSelectSortOrder(order)
+                                showSortSheet = false
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = order.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selecionado",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+
     if (showCreatePlaylistDialog) {
         PlaylistNameDialog(
             dialogTitle = "Nova playlist",
@@ -586,8 +676,10 @@ private fun DrillDownTrackList(
     favoriteIds: Set<Long>,
     trackMoods: Map<Long, Set<MoodCategory>>,
     onBack: () -> Unit,
+    onOpenSort: () -> Unit,
     onPlayQueue: (List<Track>, Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onRemoveFromCurrentPlaylist: ((Track) -> Unit)? = null
@@ -617,6 +709,13 @@ private fun DrillDownTrackList(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            IconButton(onClick = onOpenSort) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Sort,
+                    contentDescription = "Ordenar",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             if (tracks.isNotEmpty()) {
                 FilledTonalButton(
                     onClick = { onPlayQueue(tracks, 0) },
@@ -637,6 +736,7 @@ private fun DrillDownTrackList(
             emptyText = "Nenhuma faixa nesta lista.",
             onPlayAt = { idx -> onPlayQueue(tracks, idx) },
             onToggleFavorite = onToggleFavorite,
+            onOpenTrackInfo = onOpenTrackInfo,
             onOpenMoodTagger = onOpenMoodTagger,
             onAddToPlaylist = onAddToPlaylist,
             onRemoveFromPlaylist = onRemoveFromCurrentPlaylist
@@ -653,6 +753,7 @@ private fun TrackListContent(
     emptyText: String,
     onPlayAt: (Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onRemoveFromPlaylist: ((Track) -> Unit)? = null
@@ -760,6 +861,14 @@ private fun TrackListContent(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Informações da música") },
+                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenTrackInfo(track)
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("Etiquetar humor") },
                             leadingIcon = { Icon(Icons.Rounded.LocalOffer, contentDescription = null) },

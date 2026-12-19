@@ -1,6 +1,9 @@
 package com.personal.musicapp.ui.lab
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,40 +19,65 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personal.musicapp.audio.AmbientLayer
 import com.personal.musicapp.audio.DspPreset
 import com.personal.musicapp.audio.DspUiState
 import com.personal.musicapp.audio.ReverbLevel
+import com.personal.musicapp.data.local.CustomDspPresetEntity
+import com.personal.musicapp.ui.components.ThinSlider
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun LabScreen(
     dspState: DspUiState,
+    customPresets: List<CustomDspPresetEntity>,
     onApplyPreset: (DspPreset) -> Unit,
+    onApplyCustomPreset: (CustomDspPresetEntity) -> Unit,
+    onSaveCustomPreset: (String) -> Unit,
+    onRenameCustomPreset: (Long, String) -> Unit,
+    onOverwriteCustomPreset: (CustomDspPresetEntity) -> Unit,
+    onDeleteCustomPreset: (Long) -> Unit,
     onSpeedChange: (Float) -> Unit,
     onPitchChange: (Float) -> Unit,
     onToggleLinkSpeedPitch: (Boolean) -> Unit,
@@ -60,9 +88,13 @@ fun LabScreen(
     onToggleAudio8D: (Boolean) -> Unit,
     onAudio8DRotationChange: (Float) -> Unit,
     onAmbientVolumeChange: (AmbientLayer, Float) -> Unit,
-    onCrossfadeChange: (Int) -> Unit,
+    onFadeOutChange: (Int) -> Unit,
+    onFadeInChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var presetPendingRename by remember { mutableStateOf<CustomDspPresetEntity?>(null) }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -72,14 +104,14 @@ fun LabScreen(
             Column {
                 Text("Laboratório DSP", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    text = "Efeitos em tempo real, Áudio 8D e som ambiente 100% offline",
+                    text = "Efeitos em tempo real, presets manuais, Áudio 8D e som ambiente 100% offline",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // 1. One-Tap Presets
+        // 1. One-Tap Presets (4 Built-in + Custom Saved Presets)
         item {
             LabCard(title = "Presets de 1 toque", icon = Icons.Rounded.AutoAwesome) {
                 FlowRow(
@@ -93,10 +125,135 @@ fun LabScreen(
                         DspPreset.NIGHTCORE
                     ).forEach { preset ->
                         FilterChip(
-                            selected = dspState.activePreset == preset,
+                            selected = dspState.activePreset == preset && dspState.activeCustomPresetId == null,
                             onClick = { onApplyPreset(preset) },
                             label = { Text(preset.label) }
                         )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                FilledTonalButton(
+                    onClick = { showSaveDialog = true },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Salvar preset atual")
+                }
+
+                if (customPresets.isNotEmpty()) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                    Text(
+                        text = "Meus presets salvos (toque para aplicar · segure ou ⋮ para gerenciar)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        customPresets.forEach { custom ->
+                            val isSelected = dspState.activeCustomPresetId == custom.id
+                            var menuOpen by remember(custom.id) { mutableStateOf(false) }
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .combinedClickable(
+                                        onClick = { onApplyCustomPreset(custom) },
+                                        onLongClick = { menuOpen = true }
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = custom.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val tags = buildList {
+                                            add("%.2fx/%.2fx".format(custom.speed, custom.pitch))
+                                            if (custom.reverbPreset != ReverbLevel.OFF.name) add("Reverb")
+                                            if (custom.eqEnabled) add("EQ")
+                                            if (custom.audio8DEnabled) add("8D")
+                                            if (custom.rainVolume > 0.01f || custom.windVolume > 0.01f ||
+                                                custom.fireplaceVolume > 0.01f || custom.vinylVolume > 0.01f
+                                            ) {
+                                                add("Ambiente")
+                                            }
+                                        }
+                                        Text(
+                                            text = tags.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Box {
+                                        IconButton(onClick = { menuOpen = true }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MoreVert,
+                                                contentDescription = "Gerenciar preset"
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuOpen,
+                                            onDismissRequest = { menuOpen = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("Renomear") },
+                                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    presetPendingRename = custom
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Sobrescrever com ajustes atuais") },
+                                                leadingIcon = { Icon(Icons.Rounded.Save, contentDescription = null) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    onOverwriteCustomPreset(custom)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Excluir", color = MaterialTheme.colorScheme.error) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Rounded.DeleteOutline,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.error
+                                                    )
+                                                },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    onDeleteCustomPreset(custom.id)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -135,7 +292,7 @@ fun LabScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                LabeledSlider(
+                LabeledThinSlider(
                     label = "Velocidade",
                     valueText = "%.2fx".format(dspState.speed),
                     value = dspState.speed,
@@ -143,7 +300,9 @@ fun LabScreen(
                     onValueChange = onSpeedChange
                 )
 
-                LabeledSlider(
+                Spacer(Modifier.height(6.dp))
+
+                LabeledThinSlider(
                     label = "Tom (Pitch)",
                     valueText = "%.2fx".format(dspState.pitch),
                     value = dspState.pitch,
@@ -176,9 +335,9 @@ fun LabScreen(
                 }
 
                 if (dspState.audio8DEnabled) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     val secPerRev = (1f / dspState.audio8DRotationHz.coerceAtLeast(0.05f))
-                    LabeledSlider(
+                    LabeledThinSlider(
                         label = "Velocidade de rotação",
                         valueText = "%.1fs / volta".format(secPerRev),
                         value = dspState.audio8DRotationHz,
@@ -256,13 +415,14 @@ fun LabScreen(
                     Spacer(Modifier.height(6.dp))
                     dspState.eqBands.forEach { band ->
                         val db = band.levelMb / 100f
-                        LabeledSlider(
+                        LabeledThinSlider(
                             label = band.freqLabel,
                             valueText = "%+.1f dB".format(db),
                             value = band.levelMb.toFloat(),
                             valueRange = band.minMb.toFloat()..band.maxMb.toFloat(),
                             onValueChange = { onEqBandChange(band.index, it.roundToInt().toShort()) }
                         )
+                        Spacer(Modifier.height(4.dp))
                     }
                 }
             }
@@ -309,31 +469,111 @@ fun LabScreen(
                                     color = if (vol > 0.01f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Slider(
+                            ThinSlider(
                                 value = vol,
                                 onValueChange = { onAmbientVolumeChange(layer, it) },
                                 valueRange = 0f..1f
                             )
                         }
                     }
+                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
 
-        // 6. Smart Crossfade
+        // 6. Smooth Perceptual Fade-out -> Fade-in Transition
         item {
-            LabCard(title = "Crossfade Inteligente", icon = Icons.Rounded.GraphicEq) {
-                LabeledSlider(
-                    label = "Transição suave entre faixas",
-                    valueText = if (dspState.crossfadeSeconds == 0) "Desativado" else "${dspState.crossfadeSeconds}s",
-                    value = dspState.crossfadeSeconds.toFloat(),
+            LabCard(title = "Transição Suave (Fade-out → Fade-in)", icon = Icons.Rounded.GraphicEq) {
+                Text(
+                    text = "Curva quadrática perceptual: reduz suavemente no fim da faixa atual e sobe gradualmente ao iniciar a próxima faixa automaticamente.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+
+                LabeledThinSlider(
+                    label = "Fade-out no fim da faixa",
+                    valueText = if (dspState.fadeOutSeconds == 0) "Off" else "${dspState.fadeOutSeconds}s",
+                    value = dspState.fadeOutSeconds.toFloat(),
                     valueRange = 0f..10f,
                     steps = 9,
-                    onValueChange = { onCrossfadeChange(it.roundToInt()) }
+                    onValueChange = { onFadeOutChange(it.roundToInt()) }
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                LabeledThinSlider(
+                    label = "Fade-in no início da próxima",
+                    valueText = if (dspState.fadeInSeconds == 0) "Off" else "${dspState.fadeInSeconds}s",
+                    value = dspState.fadeInSeconds.toFloat(),
+                    valueRange = 0f..10f,
+                    steps = 9,
+                    onValueChange = { onFadeInChange(it.roundToInt()) }
                 )
             }
         }
     }
+
+    if (showSaveDialog) {
+        PresetNameDialog(
+            title = "Salvar preset atual",
+            initialName = "",
+            confirmLabel = "Salvar",
+            onDismiss = { showSaveDialog = false },
+            onConfirm = { name ->
+                onSaveCustomPreset(name)
+                showSaveDialog = false
+            }
+        )
+    }
+
+    presetPendingRename?.let { target ->
+        PresetNameDialog(
+            title = "Renomear preset",
+            initialName = target.name,
+            confirmLabel = "Salvar",
+            onDismiss = { presetPendingRename = null },
+            onConfirm = { newName ->
+                onRenameCustomPreset(target.id, newName)
+                presetPendingRename = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun PresetNameDialog(
+    title: String,
+    initialName: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Nome do preset") },
+                placeholder = { Text("Ex.: Chuva + Slowed, Estudo Lo-Fi…") },
+                singleLine = true
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(name) },
+                enabled = name.isNotBlank()
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }
 
 @Composable
@@ -369,7 +609,7 @@ private fun LabCard(
 }
 
 @Composable
-private fun LabeledSlider(
+private fun LabeledThinSlider(
     label: String,
     valueText: String,
     value: Float,
@@ -389,8 +629,8 @@ private fun LabeledSlider(
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+        ThinSlider(
+            value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
             steps = steps
