@@ -5,60 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
 <title>Estrada Infinita · Pulse Music</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0c101b; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; touch-action: none; }
   #scene-canvas { display: block; width: 100%; height: 100%; }
   #window-overlay { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 12; }
 
-  /* Driver Steering Controls (visible only in 1st person manual mode) */
-  #steer-controls {
-    position: fixed; left: 18px; bottom: max(26px, env(safe-area-inset-bottom));
-    display: none; gap: 10px; z-index: 20;
-  }
-  #steer-controls.visible { display: flex; }
-  .steer-btn {
-    width: 56px; height: 56px; border-radius: 50%;
-    border: 1.5px solid rgba(255,255,255,0.28); background: rgba(16,20,32,0.62);
-    color: #fff; font-size: 20px; font-weight: 700;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    display: flex; align-items: center; justify-content: center; cursor: pointer;
-  }
-  .steer-btn:active { transform: scale(0.92); background: rgba(255,255,255,0.24); }
-
-  /* Bottom Quick Camera + Menu Bar */
-  #bottom-bar {
-    position: fixed; right: 14px; bottom: max(26px, env(safe-area-inset-bottom));
-    display: flex; align-items: center; gap: 8px; z-index: 24;
-  }
-  .pill-btn {
-    border: 1px solid rgba(255,255,255,0.2);
-    background: rgba(15, 18, 28, 0.74); color: #F4F6FB;
-    padding: 9px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 6px 18px rgba(0,0,0,0.32); cursor: pointer;
-  }
-  .pill-btn:active { transform: scale(0.95); }
-
-  /* Collapsible Menu Drawer */
-  #menu-panel {
-    position: fixed; right: 14px; left: 14px; bottom: max(80px, calc(env(safe-area-inset-bottom) + 70px));
-    max-width: 400px; margin-left: auto;
-    background: rgba(14, 17, 27, 0.88); color: #F4F6FA;
-    border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 14px 16px;
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
-    z-index: 30; display: none; flex-direction: column; gap: 11px;
-  }
-  #menu-panel.open { display: flex; }
-  .sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; opacity: 0.72; margin-bottom: 5px; font-weight: 700; }
-  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip {
-    padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    background: rgba(255,255,255,0.10); color: #E8ECF6; border: 1px solid rgba(255,255,255,0.12);
-    cursor: pointer;
-  }
-  .chip.active { color: #FFFFFF; border-color: transparent; }
-
+  /* Status Badge below safe-area HUD */
   #badge-status {
     position: fixed; left: 14px; top: calc(var(--safe-top, 32px) + 56px);
     max-width: calc(100vw - 28px);
@@ -68,6 +20,96 @@
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+
+  /* Manual Steering Controls (left side, above bottom bar) */
+  #steer-controls {
+    position: fixed; left: 14px; bottom: max(78px, calc(env(safe-area-inset-bottom) + 70px));
+    display: none; gap: 10px; z-index: 22; touch-action: none;
+  }
+  #steer-controls.visible { display: flex; }
+  .steer-btn {
+    width: 56px; height: 56px; border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.26); background: rgba(16,20,32,0.56);
+    color: #F4F6FC; font-size: 19px; font-weight: 700;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none; transition: transform 0.08s ease, background 0.08s ease;
+  }
+  .steer-btn.pressed { transform: scale(0.92); background: rgba(255,255,255,0.26); border-color: rgba(255,255,255,0.55); }
+
+  /* Manual Pedals (right side, above bottom bar, true multi-touch) */
+  #pedal-controls {
+    position: fixed; right: 14px; bottom: max(78px, calc(env(safe-area-inset-bottom) + 70px));
+    display: none; align-items: flex-end; gap: 10px; z-index: 22; touch-action: none;
+  }
+  #pedal-controls.visible { display: flex; }
+  .pedal-btn {
+    border-radius: 16px; border: 1.5px solid rgba(255,255,255,0.26);
+    background: rgba(16,20,32,0.56); color: #F4F6FC;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+    touch-action: none; transition: transform 0.08s ease, background 0.08s ease, border-color 0.08s ease;
+  }
+  #btn-brake { width: 52px; height: 64px; }
+  #btn-gas   { width: 58px; height: 84px; }
+  .pedal-bars { display: flex; flex-direction: column; gap: 3px; width: 60%; opacity: 0.55; }
+  .pedal-bars span { display: block; height: 2px; border-radius: 2px; background: currentColor; }
+  #btn-brake.pressed { transform: scale(0.94); background: rgba(239,68,68,0.42); border-color: rgba(252,165,165,0.85); color: #fff; }
+  #btn-gas.pressed   { transform: scale(0.94); background: rgba(52,211,153,0.38); border-color: rgba(110,231,183,0.85); color: #fff; }
+
+  /* Compact Floating Speedometer (shown in 3rd Person manual mode) */
+  #speedo-pill {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: max(84px, calc(env(safe-area-inset-bottom) + 76px));
+    background: rgba(14,17,27,0.68); color: #F4F6FC;
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 999px;
+    padding: 5px 12px; display: none; align-items: baseline; gap: 3px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 20; pointer-events: none;
+  }
+  #speedo-pill.visible { display: flex; }
+  #speedo-val { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  #speedo-unit { font-size: 9.5px; font-weight: 600; opacity: 0.72; }
+
+  /* Bottom Quick Bar */
+  #bottom-bar {
+    position: fixed; right: 14px; left: 14px; bottom: max(22px, env(safe-area-inset-bottom));
+    display: flex; align-items: center; justify-content: flex-end; gap: 7px; z-index: 24;
+    pointer-events: none;
+  }
+  .pill-btn {
+    pointer-events: auto;
+    border: 1px solid rgba(255,255,255,0.20);
+    background: rgba(15, 18, 28, 0.76); color: #F4F6FB;
+    padding: 8.5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.32); cursor: pointer; white-space: nowrap;
+  }
+  .pill-btn:active { transform: scale(0.95); }
+  #quick-drive-btn { display: none; }
+  #quick-drive-btn.visible { display: inline-flex; align-items: center; gap: 4px; }
+
+  /* Collapsible Menu Drawer */
+  #menu-panel {
+    position: fixed; right: 14px; left: 14px; bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
+    max-width: 410px; max-height: 62vh; overflow-y: auto; margin-left: auto;
+    background: rgba(14, 17, 27, 0.90); color: #F4F6FA;
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 14px 16px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.48);
+    z-index: 30; display: none; flex-direction: column; gap: 11px;
+    touch-action: pan-y;
+  }
+  #menu-panel.open { display: flex; }
+  .sec-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.7px; opacity: 0.70; margin-bottom: 5px; font-weight: 700; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    padding: 6px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    background: rgba(255,255,255,0.10); color: #E8ECF6; border: 1px solid rgba(255,255,255,0.12);
+    cursor: pointer;
+  }
+  .chip.active { color: #FFFFFF; border-color: transparent; }
 </style>
 </head>
 <body>
@@ -76,9 +118,22 @@
 
 <div id="badge-status">Passageiro (Banco de Trás) · Piloto automático</div>
 
+<div id="speedo-pill"><span id="speedo-val">0</span><span id="speedo-unit">km/h</span></div>
+
 <div id="steer-controls">
-  <button class="steer-btn" id="btn-left">◀</button>
-  <button class="steer-btn" id="btn-right">▶</button>
+  <button class="steer-btn" id="btn-left" aria-label="Virar à esquerda">◄</button>
+  <button class="steer-btn" id="btn-right" aria-label="Virar à direita">►</button>
+</div>
+
+<div id="pedal-controls">
+  <button class="pedal-btn" id="btn-brake" aria-label="Freio">
+    <div class="pedal-bars"><span></span><span></span><span></span></div>
+    <div>Freio</div>
+  </button>
+  <button class="pedal-btn" id="btn-gas" aria-label="Acelerador">
+    <div class="pedal-bars"><span></span><span></span><span></span><span></span></div>
+    <div>Gás</div>
+  </button>
 </div>
 
 <div id="menu-panel">
@@ -88,6 +143,16 @@
       <button class="chip active" data-val="passenger">Passageiro (Banco de Trás)</button>
       <button class="chip" data-val="driver">1ª Pessoa (Motorista)</button>
       <button class="chip" data-val="third">3ª Pessoa</button>
+    </div>
+  </div>
+  <div>
+    <div class="sec-title">Cenário</div>
+    <div class="chip-row" id="biome-chips">
+      <button class="chip active" data-val="mountain_lake">Serra &amp; Lago</button>
+      <button class="chip" data-val="city">Cidade à Noite</button>
+      <button class="chip" data-val="coast">Costa / Praia</button>
+      <button class="chip" data-val="desert">Deserto / Cânion</button>
+      <button class="chip" data-val="forest">Floresta</button>
     </div>
   </div>
   <div>
@@ -106,24 +171,25 @@
       <button class="chip" data-val="rain">Chuva</button>
     </div>
   </div>
-  <div>
-    <div class="sec-title">Velocidade de Cruzeiro</div>
+  <div id="speed-row">
+    <div class="sec-title">Velocidade de Cruzeiro (Piloto Automático)</div>
     <div class="chip-row" id="speed-chips">
       <button class="chip" data-val="slow">Devagar</button>
       <button class="chip active" data-val="normal">Normal</button>
       <button class="chip" data-val="fast">Rápido</button>
     </div>
   </div>
-  <div id="autopilot-row" style="display:none;">
-    <div class="sec-title">Direção (1ª Pessoa)</div>
-    <div class="chip-row" id="pilot-chips">
+  <div id="drivemode-row" style="display:none;">
+    <div class="sec-title">Modo de Direção</div>
+    <div class="chip-row" id="drive-chips">
       <button class="chip active" data-val="auto">Piloto Automático</button>
-      <button class="chip" data-val="manual">Manual (◀ ▶)</button>
+      <button class="chip" data-val="manual">Dirigir Manual</button>
     </div>
   </div>
 </div>
 
 <div id="bottom-bar">
+  <button class="pill-btn" id="quick-drive-btn">Auto</button>
   <button class="pill-btn" id="quick-cam-btn">🎥 Câmera</button>
   <button class="pill-btn" id="menu-btn">☰ Menu</button>
 </div>
@@ -141,62 +207,56 @@
   var isBalanced = initialState.graphicsQuality === "BALANCED";
   var accentColor = initialState.accentColorHex || "#7C5CFF";
 
-  // Seed emotional scenery directly from user's current mood
+  // Seed initial mood atmosphere gently
   var isSadMood = initialState.currentMood === "TRISTE" || initialState.currentMood === "NOSTALGICO";
   var cfg = {
     camera: "passenger",
+    biome: "mountain_lake", // mountain_lake | city | coast | desert | forest
     mood: isSadMood ? "sad" : "happy",
     weather: isSadMood ? (initialState.currentMood === "TRISTE" ? "rain" : "sunset") : "sun",
     speed: "normal",
-    driverPilot: "auto"
+    driveMode: "auto"       // auto | manual (locked to auto while in passenger camera)
   };
 
-  var SPEEDS = { slow: 18, normal: 30, fast: 46 };
+  // Speed constants (world units/s -> realistic km/h display)
+  var AUTO_SPEEDS_WU = { slow: 18, normal: 30, fast: 45 }; // ~65, 108, 162 km/h
+  var MAX_MANUAL_WU = 50.0; // 180 km/h (factor 3.6)
+  var currentSpeedWU = AUTO_SPEEDS_WU.normal;
+  var lastDashKmh = -1;
+  var lastDashBraking = false;
+
   var menuOpen = false;
-  var passengerLookYaw = 0;   // Smoothly clamped inside window opening
-  var passengerLookPitch = 0; // Smoothly clamped inside window opening
-  var carLaneX = 1.85;        // Right lane default
+  var passengerLookYaw = 0;
+  var passengerLookPitch = 0;
+  var carLaneX = 1.85;
   var targetLaneX = 1.85;
-  var steerLeft = false, steerRight = false;
 
-  // Local procedural textures tracked by softTex.track(...) for guaranteed WebGL disposal
-  // (keeps shared soft-textures.js & Campo de Flores strictly untouched)
-  function makeRoadsideFieldTexture() {
+  // Multi-touch active pointer tracking (supports simultaneous steer + gas/brake!)
+  var activePointers = { left: new Set(), right: new Set(), gas: new Set(), brake: new Set() };
+  function isHeld(key) { return activePointers[key].size > 0; }
+
+  // --- Procedural Offline CanvasTextures (tracked via softTex for full disposal) ---
+  function makeFieldGroundTexture(baseHex, p1, p2, grainA, grainB) {
     var c = document.createElement("canvas");
-    c.width = 128;
-    c.height = 128;
+    c.width = 128; c.height = 128;
     var ctx = c.getContext("2d");
-    ctx.fillStyle = "#6c8a5e";
+    ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 128, 128);
-
-    // Subtle organic soil & dry-grass patches (zero neon glare)
-    for (var p = 0; p < 28; p++) {
-      var px = Math.random() * 128;
-      var py = Math.random() * 128;
+    for (var p = 0; p < 24; p++) {
+      var px = Math.random() * 128, py = Math.random() * 128;
       var pr = 14 + Math.random() * 24;
       var pg = ctx.createRadialGradient(px, py, 2, px, py, pr);
-      if (p % 3 === 0) {
-        pg.addColorStop(0, "rgba(136,156,104,0.18)");
-      } else if (p % 3 === 1) {
-        pg.addColorStop(0, "rgba(76,102,68,0.18)");
-      } else {
-        pg.addColorStop(0, "rgba(116,108,82,0.12)");
-      }
+      pg.addColorStop(0, p % 2 === 0 ? p1 : p2);
       pg.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = pg;
       ctx.beginPath();
       ctx.arc(px, py, pr, 0, Math.PI * 2);
       ctx.fill();
     }
-
-    // Fine subtle meadow blade grain
-    for (var i = 0; i < 480; i++) {
-      var x = Math.random() * 128;
-      var y = Math.random() * 128;
-      ctx.fillStyle = i % 2 === 0 ? "rgba(168,188,136,0.14)" : "rgba(52,74,48,0.16)";
-      ctx.fillRect(x, y, 2, 5);
+    for (var i = 0; i < 420; i++) {
+      ctx.fillStyle = i % 2 === 0 ? grainA : grainB;
+      ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 4);
     }
-
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -205,23 +265,136 @@
     return softTex.track(tex);
   }
 
-  function makeThinRainLineTexture() {
+  function makeBuildingWindowTexture(seedOffset) {
     var c = document.createElement("canvas");
-    c.width = 16;
-    c.height = 64;
+    c.width = 128; c.height = 256;
     var ctx = c.getContext("2d");
-    var g = ctx.createLinearGradient(8, 2, 8, 62);
-    g.addColorStop(0.0, "rgba(218,236,255,0)");
-    g.addColorStop(0.24, "rgba(218,236,255,0.58)");
-    g.addColorStop(0.76, "rgba(218,236,255,0.58)");
-    g.addColorStop(1.0, "rgba(218,236,255,0)");
-    ctx.fillStyle = g;
-    // Crisp straight thin rain line — zero fat bulb/ball at either tip
-    ctx.fillRect(7.2, 2, 1.6, 60);
+    ctx.fillStyle = seedOffset % 2 === 0 ? "#181d2c" : "#1e2334";
+    ctx.fillRect(0, 0, 128, 256);
+
+    // Subtle vertical facade stripes
+    ctx.fillStyle = "rgba(255,255,255,0.03)";
+    ctx.fillRect(0, 0, 6, 256);
+    ctx.fillRect(122, 0, 6, 256);
+
+    var litPalette = ["#ffde9a", "#ffe7b8", "#9be0ff", "#d4c4ff", "#ffd1a8"];
+    var cols = 4, rows = 10;
+    var padX = 14, padY = 12;
+    var cellW = (128 - padX * 2) / cols;
+    var cellH = (256 - padY * 2) / rows;
+    for (var r = 0; r < rows; r++) {
+      for (var col = 0; col < cols; col++) {
+        var hash = Math.sin((r * 13.7 + col * 31.3 + seedOffset * 7.9) * 1.37);
+        var wx = padX + col * cellW + 4;
+        var wy = padY + r * cellH + 5;
+        if (hash > 0.16) {
+          ctx.fillStyle = litPalette[(r + col + seedOffset) % litPalette.length];
+          ctx.globalAlpha = 0.72 + (hash * 0.25);
+        } else {
+          ctx.fillStyle = "#10141f";
+          ctx.globalAlpha = 0.85;
+        }
+        ctx.fillRect(wx, wy, cellW - 8, cellH - 10);
+      }
+    }
+    ctx.globalAlpha = 1;
     var tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     return softTex.track(tex);
   }
+
+  function makeWaterTexture() {
+    var c = document.createElement("canvas");
+    c.width = 128; c.height = 128;
+    var ctx = c.getContext("2d");
+    ctx.fillStyle = "#2b6f99";
+    ctx.fillRect(0, 0, 128, 128);
+    for (var i = 0; i < 42; i++) {
+      var x = Math.random() * 128;
+      var y = Math.random() * 128;
+      var w = 16 + Math.random() * 34;
+      ctx.fillStyle = i % 3 === 0 ? "rgba(210,242,255,0.22)" : "rgba(18,58,92,0.22)";
+      ctx.fillRect(x, y, w, 3);
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 6);
+    tex.needsUpdate = true;
+    return softTex.track(tex);
+  }
+
+  function makeHighwaySignTexture() {
+    var c = document.createElement("canvas");
+    c.width = 256; c.height = 64;
+    var ctx = c.getContext("2d");
+    ctx.fillStyle = "#14533e";
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.strokeStyle = "#e2f5ec";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 248, 56);
+    ctx.fillStyle = "#f2fcf8";
+    ctx.font = "bold 20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("CENTRO   ▲   LO-FI", 128, 39);
+    var tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return softTex.track(tex);
+  }
+
+  // Dashboard Digital Speedometer CanvasTexture (updated ONLY when integer km/h changes)
+  var dashCanvas = document.createElement("canvas");
+  dashCanvas.width = 256; dashCanvas.height = 72;
+  var dashCtx = dashCanvas.getContext("2d");
+  var dashTex = softTex.track(new THREE.CanvasTexture(dashCanvas));
+
+  function updateDashDisplay(kmh, braking) {
+    var rounded = Math.max(0, Math.round(kmh));
+    if (rounded === lastDashKmh && braking === lastDashBraking) return;
+    lastDashKmh = rounded;
+    lastDashBraking = braking;
+
+    dashCtx.fillStyle = "#090c14";
+    dashCtx.fillRect(0, 0, 256, 72);
+
+    // Thin top divider line
+    dashCtx.fillStyle = braking ? "#ef4444" : "rgba(148,163,184,0.35)";
+    dashCtx.fillRect(14, 10, 228, 2);
+
+    // Speed readout
+    dashCtx.fillStyle = "#f1f5f9";
+    dashCtx.font = "700 38px -apple-system, BlinkMacSystemFont, sans-serif";
+    dashCtx.textAlign = "right";
+    dashCtx.fillText(String(rounded), 146, 52);
+
+    dashCtx.fillStyle = "rgba(148,163,184,0.82)";
+    dashCtx.font = "600 15px sans-serif";
+    dashCtx.textAlign = "left";
+    dashCtx.fillText("km/h", 154, 48);
+
+    // Subtle thin progress bar along bottom of cluster (neutral white/soft blue, no loud purple block)
+    var frac = Math.min(1, rounded / 180);
+    dashCtx.fillStyle = "rgba(51,65,85,0.65)";
+    dashCtx.fillRect(18, 60, 220, 4);
+    dashCtx.fillStyle = braking ? "#f87171" : "#93c5fd";
+    dashCtx.fillRect(18, 60, Math.round(220 * frac), 4);
+
+    dashTex.needsUpdate = true;
+  }
+
+  var GROUND_TEX = {
+    mountain_lake: makeFieldGroundTexture("#6c8a5e", "rgba(136,156,104,0.18)", "rgba(76,102,68,0.18)", "rgba(168,188,136,0.14)", "rgba(52,74,48,0.16)"),
+    forest:        makeFieldGroundTexture("#4a6e47", "rgba(86,124,74,0.20)", "rgba(42,68,42,0.22)", "rgba(116,156,96,0.16)", "rgba(32,52,32,0.20)"),
+    coast:         makeFieldGroundTexture("#d8c296", "rgba(236,216,174,0.22)", "rgba(196,170,126,0.20)", "rgba(255,244,218,0.16)", "rgba(168,142,102,0.14)"),
+    desert:        makeFieldGroundTexture("#c99062", "rgba(222,164,116,0.20)", "rgba(168,108,68,0.20)", "rgba(242,196,152,0.14)", "rgba(136,82,48,0.16)"),
+    city:          makeFieldGroundTexture("#3a404c", "rgba(82,90,108,0.16)", "rgba(38,42,52,0.18)", "rgba(132,140,158,0.10)", "rgba(24,28,36,0.14)")
+  };
+
+  var bldgTexA = makeBuildingWindowTexture(0);
+  var bldgTexB = makeBuildingWindowTexture(1);
+  var bldgTexC = makeBuildingWindowTexture(2);
+  var waterTex = makeWaterTexture();
+  var signTex = makeHighwaySignTexture();
 
   // Renderer (shadowMap strictly disabled for Snapdragon 680)
   var canvas = document.getElementById("scene-canvas");
@@ -234,17 +407,17 @@
   renderer.setPixelRatio(bridge.getPixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 
-  // 2D Overlay for Light Realistic Passenger Window Frame + Subtle Sliding Raindrops
+  // 2D Overlay for Light Passenger Window Frame + Clipped Windshield Streaks (zero dots!)
   var ovCanvas = document.getElementById("window-overlay");
   var ovCtx = ovCanvas.getContext("2d");
   var windowDrops = [];
-  for (var di = 0; di < (isBalanced ? 34 : 22); di++) {
+  for (var di = 0; di < (isBalanced ? 32 : 20); di++) {
     windowDrops.push({
       x: Math.random(),
       y: Math.random(),
-      len: 10 + Math.random() * 20,
-      speed: 0.16 + Math.random() * 0.30,
-      r: 1.0 + Math.random() * 1.15
+      len: 14 + Math.random() * 24,
+      speed: 0.22 + Math.random() * 0.34,
+      w: 0.8 + Math.random() * 0.65
     });
   }
 
@@ -260,46 +433,41 @@
   var fog = new THREE.FogExp2(0x88bce8, 0.0082);
   scene.fog = fog;
 
-  var camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 280);
+  var camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 290);
 
   // Lights
-  var hemiLight = new THREE.HemisphereLight(0xd9efff, 0x3b4d3e, 0.80);
+  var hemiLight = new THREE.HemisphereLight(0xd9efff, 0x3b4d3e, 0.82);
   scene.add(hemiLight);
   var dirLight = new THREE.DirectionalLight(0xfff1d6, 0.82);
   dirLight.position.set(22, 34, -30);
   scene.add(dirLight);
 
-  // Procedural Sky Dome
+  // --- Sky Dome + Clouds + Sun/Moon + Circular Stars ---
+  var skyGroup = new THREE.Group();
   var skyCanvas = document.createElement("canvas");
   skyCanvas.width = 64; skyCanvas.height = 256;
   var skyCtx = skyCanvas.getContext("2d");
   var skyTex = softTex.track(new THREE.CanvasTexture(skyCanvas));
   var skyMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(240, 18, 12),
+    new THREE.SphereGeometry(245, 18, 12),
     new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
   );
-  scene.add(skyMesh);
+  skyGroup.add(skyMesh);
 
-  // Circular Soft Stars (zero square particles)
-  var starCount = isBalanced ? 240 : 130;
+  // Circular soft stars
+  var starCount = isBalanced ? 230 : 125;
   var starPos = new Float32Array(starCount * 3);
   for (var si = 0; si < starCount; si++) {
     var a = Math.random() * Math.PI * 2;
-    var el = Math.random() * Math.PI * 0.42;
-    starPos[si * 3] = 200 * Math.sin(el) * Math.cos(a);
-    starPos[si * 3 + 1] = 200 * Math.cos(el) + 12;
-    starPos[si * 3 + 2] = 200 * Math.sin(el) * Math.sin(a);
+    var el = Math.random() * Math.PI * 0.44;
+    starPos[si * 3] = 205 * Math.sin(el) * Math.cos(a);
+    starPos[si * 3 + 1] = 205 * Math.cos(el) + 12;
+    starPos[si * 3 + 2] = 205 * Math.sin(el) * Math.sin(a);
   }
   var starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-  var starTex = softTex.makeSoftCircleTexture(
-    "rgba(255,255,255,1)",
-    "rgba(215,232,255,0.48)",
-    "rgba(255,255,255,0)",
-    48
-  );
   var starMat = new THREE.PointsMaterial({
-    map: starTex,
+    map: softTex.makeSoftCircleTexture("rgba(255,255,255,1)", "rgba(215,232,255,0.48)", "rgba(255,255,255,0)", 48),
     color: 0xffffff,
     size: 3.4,
     transparent: true,
@@ -308,51 +476,213 @@
     depthWrite: false,
     fog: false
   });
-  scene.add(new THREE.Points(starGeo, starMat));
+  skyGroup.add(new THREE.Points(starGeo, starMat));
 
-  // Shared Highway Textures & Materials
+  // Sun disc + warm glow halo
+  var sunDiscMat = new THREE.SpriteMaterial({
+    map: softTex.makeSoftCircleTexture("rgba(255,252,226,1)", "rgba(255,214,128,0.52)", "rgba(255,180,85,0)", 96),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false
+  });
+  var sunSprite = new THREE.Sprite(sunDiscMat);
+  sunSprite.scale.set(42, 42, 1);
+  sunSprite.position.set(48, 68, -165);
+  skyGroup.add(sunSprite);
+
+  // Moon disc + cool silver halo
+  var moonDiscMat = new THREE.SpriteMaterial({
+    map: softTex.makeSoftCircleTexture("rgba(245,250,255,1)", "rgba(195,216,255,0.42)", "rgba(155,185,245,0)", 96),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false
+  });
+  var moonSprite = new THREE.Sprite(moonDiscMat);
+  moonSprite.scale.set(28, 28, 1);
+  moonSprite.position.set(-44, 72, -168);
+  skyGroup.add(moonSprite);
+
+  // Soft low-poly clouds drifting slowly across the sky
+  var cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1e2536, transparent: true, opacity: 0.86, fog: false });
+  var cloudPuffGeo = new THREE.IcosahedronGeometry(5.5, 0);
+  var skyClouds = [];
+  var cloudCount = isBalanced ? 12 : 8;
+  for (var ci = 0; ci < cloudCount; ci++) {
+    var cg = new THREE.Group();
+    for (var pf = 0; pf < 3; pf++) {
+      var pm = new THREE.Mesh(cloudPuffGeo, cloudMat);
+      pm.position.set((pf - 1) * 5.2, pf === 1 ? 1.4 : 0, (pf % 2) * 1.4);
+      pm.scale.set(pf === 1 ? 1.55 : 1.05, pf === 1 ? 0.58 : 0.44, 0.92);
+      cg.add(pm);
+    }
+    cg.position.set((Math.random() - 0.5) * 260, 42 + Math.random() * 28, -50 - Math.random() * 150);
+    skyGroup.add(cg);
+    skyClouds.push({ group: cg, speed: 1.4 + Math.random() * 1.8 });
+  }
+  scene.add(skyGroup);
+
+  // --- Shared Road & Biome Materials ---
   var roadTex = softTex.makeAsphaltTexture();
   var roadMat = new THREE.MeshLambertMaterial({ map: roadTex, color: 0xffffff });
-  var fieldTex = makeRoadsideFieldTexture();
-  var groundMat = new THREE.MeshLambertMaterial({ map: fieldTex, color: 0x8ca87a });
-  var mountainMat = new THREE.MeshLambertMaterial({ color: 0x4b6e68 });
-  var treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4230 });
-  var treeCrownMat = new THREE.MeshLambertMaterial({ color: 0x376e44 });
-  var treeCrownTopMat = new THREE.MeshLambertMaterial({ color: 0x458052 });
+  var groundMat = new THREE.MeshLambertMaterial({ map: GROUND_TEX.mountain_lake, color: 0xffffff });
   var poleMat = new THREE.MeshLambertMaterial({ color: 0x4b5363 });
   var bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd79a });
-  var lampHaloTex = softTex.makeSoftCircleTexture(
-    "rgba(255,236,185,0.95)",
-    "rgba(255,198,122,0.42)",
-    "rgba(255,175,90,0)",
-    64
-  );
   var haloMat = new THREE.SpriteMaterial({
-    map: lampHaloTex,
+    map: softTex.makeSoftCircleTexture("rgba(255,236,185,0.95)", "rgba(255,198,122,0.42)", "rgba(255,175,90,0)", 64),
     transparent: true,
     opacity: 0.0,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   });
 
-  // Shared Geometries for Recycled Highway Segments (Constant Memory)
+  // Biome-specific shared materials (zero allocations on biome switch!)
+  var hillMatFar = new THREE.MeshLambertMaterial({ color: 0x52736d });
+  var hillMatNear = new THREE.MeshLambertMaterial({ color: 0x5e8268 });
+  var treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4230 });
+  var pineMat = new THREE.MeshLambertMaterial({ color: 0x356942 });
+  var pineTopMat = new THREE.MeshLambertMaterial({ color: 0x448050 });
+  var roundLeafMat = new THREE.MeshLambertMaterial({ color: 0x4c8a52 });
+  var shrubMat = new THREE.MeshLambertMaterial({ color: 0x3e7844 });
+  var fenceMat = new THREE.MeshLambertMaterial({ color: 0x7a5c43 });
+  var cabinWallMat = new THREE.MeshLambertMaterial({ color: 0x8b6b50 });
+  var cabinRoofMat = new THREE.MeshLambertMaterial({ color: 0x4d342b });
+  var cabinWinMat = new THREE.MeshBasicMaterial({ color: 0xffe09c });
+  var waterMat = new THREE.MeshLambertMaterial({ map: waterTex, color: 0x6ab4e0, transparent: true, opacity: 0.90 });
+  var sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x555c69 });
+  var railMat = new THREE.MeshLambertMaterial({ color: 0x8a94a6 });
+  var bldgMats = [
+    new THREE.MeshLambertMaterial({ map: bldgTexA }),
+    new THREE.MeshLambertMaterial({ map: bldgTexB }),
+    new THREE.MeshLambertMaterial({ map: bldgTexC })
+  ];
+  var signMat = new THREE.MeshBasicMaterial({ map: signTex });
+  var mesaMat = new THREE.MeshLambertMaterial({ color: 0xb06b49 });
+  var mesaTopMat = new THREE.MeshLambertMaterial({ color: 0xc9885d });
+  var cactusMat = new THREE.MeshLambertMaterial({ color: 0x487a4e });
+  var rockMat = new THREE.MeshLambertMaterial({ color: 0x8d7262 });
+  var palmTrunkMat = new THREE.MeshLambertMaterial({ color: 0x876246 });
+  var palmLeafMat = new THREE.MeshLambertMaterial({ color: 0x468a4d, side: THREE.DoubleSide });
+  var bollardMat = new THREE.MeshLambertMaterial({ color: 0xd8dce4 });
+
+  // Shared Geometries for Recycled Segments (Constant Memory)
   var SEG_LEN = 24;
   var SEG_COUNT = 12;
-  var ROAD_WIDTH = 10.6; // asphalt spans [-5.3, +5.3]
+  var ROAD_WIDTH = 10.6;
   var roadGeo = new THREE.PlaneGeometry(ROAD_WIDTH, SEG_LEN);
   roadGeo.rotateX(-Math.PI / 2);
-  var shoulderGeo = new THREE.PlaneGeometry(210, SEG_LEN);
+  var shoulderGeo = new THREE.PlaneGeometry(220, SEG_LEN);
   shoulderGeo.rotateX(-Math.PI / 2);
-  var MT_BASE_RADIUS = 16;
-  var mtGeo = new THREE.ConeGeometry(MT_BASE_RADIUS, 22, 6);
-  var trunkGeo = new THREE.CylinderGeometry(0.16, 0.26, 2.0, 5);
-  var crownBotGeo = new THREE.ConeGeometry(1.65, 2.6, 6);
-  var crownTopGeo = new THREE.ConeGeometry(1.22, 2.3, 6);
+  var waterStripGeo = new THREE.PlaneGeometry(92, SEG_LEN);
+  waterStripGeo.rotateX(-Math.PI / 2);
+  var sidewalkGeo = new THREE.BoxGeometry(2.4, 0.16, SEG_LEN);
+  var railBarGeo = new THREE.BoxGeometry(0.14, 0.12, SEG_LEN);
+  var railPostGeo = new THREE.BoxGeometry(0.12, 0.85, 0.12);
+  var fenceBarGeo = new THREE.BoxGeometry(0.08, 0.08, SEG_LEN);
+  var fencePostGeo = new THREE.BoxGeometry(0.14, 1.0, 0.14);
+
+  var trunkGeo = new THREE.CylinderGeometry(0.15, 0.25, 2.0, 5);
+  var coneBotGeo = new THREE.ConeGeometry(1.55, 2.5, 6);
+  var coneTopGeo = new THREE.ConeGeometry(1.12, 2.2, 6);
+  var roundCrownGeo = new THREE.IcosahedronGeometry(1.45, 0);
+  var shrubGeo = new THREE.IcosahedronGeometry(0.72, 0);
+  var hillGeo = new THREE.SphereGeometry(18, 9, 6);
+  var mesaGeo = new THREE.CylinderGeometry(9.5, 13.5, 14, 6);
+  var mesaCapGeo = new THREE.CylinderGeometry(9.6, 9.6, 1.2, 6);
+  var cactusTrunkGeo = new THREE.CylinderGeometry(0.24, 0.28, 3.2, 6);
+  var cactusArmGeo = new THREE.CylinderGeometry(0.18, 0.20, 1.25, 5);
+  var rockGeo = new THREE.DodecahedronGeometry(0.75, 0);
+  var bldgGeo = new THREE.BoxGeometry(1, 1, 1);
+  var gantryLegGeo = new THREE.CylinderGeometry(0.16, 0.20, 7.6, 6);
+  var gantryBarGeo = new THREE.BoxGeometry(13.2, 0.28, 0.28);
+  var signBoardGeo = new THREE.BoxGeometry(5.6, 1.35, 0.16);
+  var palmTrunkSegGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.9, 5);
+  var palmFrondGeo = new THREE.BoxGeometry(0.32, 0.06, 2.6);
+  var bollardGeo = new THREE.CylinderGeometry(0.10, 0.12, 1.1, 6);
+  var cabinBodyGeo = new THREE.BoxGeometry(3.4, 2.2, 4.2);
+  var cabinRoofGeo = new THREE.ConeGeometry(2.9, 1.65, 4);
+  var cabinWinGeo = new THREE.PlaneGeometry(0.7, 0.65);
+
   var poleGeo = new THREE.CylinderGeometry(0.08, 0.11, 6.2, 5);
   var armGeo = new THREE.BoxGeometry(1.7, 0.10, 0.10);
   var bulbGeo = new THREE.BoxGeometry(0.45, 0.12, 0.24);
 
+  function addPineTree(parent, x, z, s) {
+    var tr = new THREE.Mesh(trunkGeo, treeTrunkMat);
+    tr.position.set(x, 1.0 * s, z);
+    tr.scale.set(s, s, s);
+    parent.add(tr);
+    var cb = new THREE.Mesh(coneBotGeo, pineMat);
+    cb.position.set(x, 2.8 * s, z);
+    cb.scale.set(s, s, s);
+    parent.add(cb);
+    var ct = new THREE.Mesh(coneTopGeo, pineTopMat);
+    ct.position.set(x, 4.15 * s, z);
+    ct.scale.set(s, s, s);
+    parent.add(ct);
+  }
+
+  function addRoundTree(parent, x, z, s) {
+    var tr = new THREE.Mesh(trunkGeo, treeTrunkMat);
+    tr.position.set(x, 1.0 * s, z);
+    tr.scale.set(s, s, s);
+    parent.add(tr);
+    var c1 = new THREE.Mesh(roundCrownGeo, roundLeafMat);
+    c1.position.set(x, 2.75 * s, z);
+    c1.scale.set(s * 1.15, s * 0.85, s * 1.05);
+    parent.add(c1);
+    var c2 = new THREE.Mesh(roundCrownGeo, pineTopMat);
+    c2.position.set(x + 0.35 * s, 3.65 * s, z - 0.2 * s);
+    c2.scale.set(s * 0.82, s * 0.72, s * 0.80);
+    parent.add(c2);
+  }
+
+  function addWoodFence(parent, side) {
+    var fx = side * 6.8;
+    var bar1 = new THREE.Mesh(fenceBarGeo, fenceMat);
+    bar1.position.set(fx, 0.45, 0);
+    var bar2 = new THREE.Mesh(fenceBarGeo, fenceMat);
+    bar2.position.set(fx, 0.82, 0);
+    parent.add(bar1, bar2);
+    for (var fp = -8; fp <= 8; fp += 8) {
+      var post = new THREE.Mesh(fencePostGeo, fenceMat);
+      post.position.set(fx, 0.5, fp);
+      parent.add(post);
+    }
+  }
+
+  function addPalmTree(parent, x, z, leanDir) {
+    var pg = new THREE.Group();
+    pg.position.set(x, 0, z);
+    var curX = 0, curY = 0.8;
+    for (var s = 0; s < 3; s++) {
+      var segMesh = new THREE.Mesh(palmTrunkSegGeo, palmTrunkMat);
+      segMesh.position.set(curX, curY, 0);
+      segMesh.rotation.z = leanDir * (0.14 + s * 0.08);
+      pg.add(segMesh);
+      curX -= leanDir * (0.28 + s * 0.14);
+      curY += 1.65;
+    }
+    var topGroup = new THREE.Group();
+    topGroup.position.set(curX, curY - 0.4, 0);
+    for (var f = 0; f < 5; f++) {
+      var frond = new THREE.Mesh(palmFrondGeo, palmLeafMat);
+      var ang = (f / 5) * Math.PI * 2;
+      frond.rotation.y = ang;
+      frond.rotation.x = 0.42;
+      frond.position.set(Math.sin(ang) * 1.1, 0.1, Math.cos(ang) * 1.1);
+      topGroup.add(frond);
+    }
+    pg.add(topGroup);
+    parent.add(pg);
+  }
+
   var segments = [];
+  var lampRefs = [];
+
   for (var i = 0; i < SEG_COUNT; i++) {
     var seg = new THREE.Group();
     seg.position.z = -i * SEG_LEN + 24;
@@ -365,69 +695,200 @@
     road.position.y = 0;
     seg.add(road);
 
-    // Distant low-poly mountains (base edge strictly >= 24 units from center — NEVER near asphalt!)
-    for (var side = -1; side <= 1; side += 2) {
-      var mt = new THREE.Mesh(mtGeo, mountainMat);
-      var mtScale = 0.72 + ((i * 7 + (side > 0 ? 3 : 1)) % 5) * 0.165; // [0.72 .. 1.38]
-      var mtRadiusX = MT_BASE_RADIUS * mtScale * 1.30;
-      mt.scale.set(mtScale * 1.30, mtScale, mtScale * 1.15);
-      // Center = exact scaled radius + safe setback (>= 24) so closest vertex never invades road/trees
-      mt.position.set(
-        side * (mtRadiusX + 24 + (i % 3) * 8),
-        10.8 * mtScale,
-        ((i % 2) - 0.5) * 8
-      );
-      seg.add(mt);
-
-      // Well-spaced roadside 2-tier trees (|x| >= 9.8, comfortably outside shoulder & poles at 6.1)
-      for (var t = 0; t < 2; t++) {
-        var tx = side * (9.8 + ((i + t * 3) % 4) * 3.4);
-        var tz = (t === 0 ? -6 : 6);
-        var tScale = 0.88 + ((i + t) % 3) * 0.16;
-        var tr = new THREE.Mesh(trunkGeo, treeTrunkMat);
-        tr.position.set(tx, 1.0 * tScale, tz);
-        tr.scale.set(tScale, tScale, tScale);
-        seg.add(tr);
-
-        var cb = new THREE.Mesh(crownBotGeo, treeCrownMat);
-        cb.position.set(tx, 2.85 * tScale, tz);
-        cb.scale.set(tScale, tScale, tScale);
-        seg.add(cb);
-
-        var ct = new THREE.Mesh(crownTopGeo, treeCrownTopMat);
-        ct.position.set(tx, 4.25 * tScale, tz);
-        ct.scale.set(tScale, tScale, tScale);
-        seg.add(ct);
-      }
-    }
-
-    // Street Lamp Post (alternating sides at |x| = 6.1)
+    // Street Lamp Post (hidden in Coast biome for cleaner beach vibe)
     var lampSide = i % 2 === 0 ? 1 : -1;
+    var lampGroup = new THREE.Group();
     var pole = new THREE.Mesh(poleGeo, poleMat);
     pole.position.set(lampSide * 6.1, 3.1, 0);
-    seg.add(pole);
-
+    lampGroup.add(pole);
     var arm = new THREE.Mesh(armGeo, poleMat);
     arm.position.set(lampSide * 5.3, 6.1, 0);
-    seg.add(arm);
-
+    lampGroup.add(arm);
     var bulb = new THREE.Mesh(bulbGeo, bulbMat);
     bulb.position.set(lampSide * 4.6, 6.02, 0);
-    seg.add(bulb);
-
+    lampGroup.add(bulb);
     var halo = new THREE.Sprite(haloMat);
     halo.position.set(lampSide * 4.6, 5.95, 0);
     halo.scale.set(5.4, 5.4, 1);
-    seg.add(halo);
+    lampGroup.add(halo);
+    seg.add(lampGroup);
+    lampRefs.push(lampGroup);
+
+    // --- BIOME 1: Serra & Lago (default) ---
+    var bSerra = new THREE.Group();
+    // Layered rounded rolling hills far outside asphalt (|x| >= 22)
+    var hillL = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMatFar : hillMatNear);
+    var hlS = 0.9 + (i % 4) * 0.22;
+    hillL.scale.set(hlS * 1.4, hlS * 0.85, hlS * 1.3);
+    hillL.position.set(-(hillL.scale.x * 18 + 18 + (i % 3) * 6), 3.0, ((i % 2) - 0.5) * 8);
+    bSerra.add(hillL);
+
+    var hillR = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMatNear : hillMatFar);
+    var hrS = 0.85 + ((i + 2) % 4) * 0.18;
+    hillR.scale.set(hrS * 1.4, hrS * 0.68, hrS * 1.3);
+    hillR.position.set(hrS * 18 * 1.4 + 44 + (i % 2) * 8, 2.2, 0);
+    bSerra.add(hillR);
+
+    // Calm lake strip on the right reflecting sky color
+    var lake = new THREE.Mesh(waterStripGeo, waterMat);
+    lake.position.set(60, 0.01, 0);
+    bSerra.add(lake);
+
+    // Trees & occasional cozy cabin on the left
+    addPineTree(bSerra, -10.4 - (i % 3) * 2.5, -5, 0.95 + (i % 3) * 0.14);
+    addRoundTree(bSerra, -11.8 - ((i + 1) % 3) * 2.6, 6, 0.92 + ((i + 1) % 3) * 0.12);
+    addPineTree(bSerra, 10.2 + (i % 2) * 2.2, 4, 0.88 + (i % 2) * 0.15);
+    addWoodFence(bSerra, -1);
+
+    if (i % 4 === 1) {
+      var cab = new THREE.Group();
+      var body = new THREE.Mesh(cabinBodyGeo, cabinWallMat);
+      body.position.y = 1.1;
+      var roof = new THREE.Mesh(cabinRoofGeo, cabinRoofMat);
+      roof.position.y = 2.95;
+      roof.rotation.y = Math.PI / 4;
+      var win = new THREE.Mesh(cabinWinGeo, cabinWinMat);
+      win.position.set(1.72, 1.25, 0);
+      win.rotation.y = Math.PI / 2;
+      cab.add(body, roof, win);
+      cab.position.set(-16.5, 0, -2);
+      bSerra.add(cab);
+    }
+    seg.add(bSerra);
+
+    // --- BIOME 2: Cidade à Noite (Urbana / Lo-Fi) ---
+    var bCity = new THREE.Group();
+    for (var sideC = -1; sideC <= 1; sideC += 2) {
+      var sw = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+      sw.position.set(sideC * 6.5, 0.06, 0);
+      bCity.add(sw);
+      var rail = new THREE.Mesh(railBarGeo, railMat);
+      rail.position.set(sideC * 5.7, 0.65, 0);
+      bCity.add(rail);
+      for (var rp = -8; rp <= 8; rp += 8) {
+        var rpost = new THREE.Mesh(railPostGeo, railMat);
+        rpost.position.set(sideC * 5.7, 0.42, rp);
+        bCity.add(rpost);
+      }
+
+      // 2 buildings per side with varied heights & glowing procedural window textures
+      for (var b = 0; b < 2; b++) {
+        var bw = 5.6 + ((i + b * 2) % 3) * 1.4;
+        var bd = 7.2 + ((i + b) % 2) * 2.4;
+        var bh = 11 + ((i * 5 + b * 7 + (sideC > 0 ? 3 : 1)) % 6) * 4.5;
+        var bMesh = new THREE.Mesh(bldgGeo, bldgMats[(i + b + (sideC > 0 ? 1 : 0)) % bldgMats.length]);
+        bMesh.scale.set(bw, bh, bd);
+        bMesh.position.set(sideC * (13.0 + b * 2.2 + bw * 0.5), bh * 0.5 - 0.05, b === 0 ? -5.8 : 5.8);
+        bCity.add(bMesh);
+      }
+    }
+    // Minimalist overhead highway gantry sign every 4 segments
+    if (i % 4 === 0) {
+      var legL = new THREE.Mesh(gantryLegGeo, poleMat);
+      legL.position.set(-6.4, 3.8, 0);
+      var legR = legL.clone(); legR.position.x = 6.4;
+      var barG = new THREE.Mesh(gantryBarGeo, poleMat);
+      barG.position.set(0, 7.5, 0);
+      var board = new THREE.Mesh(signBoardGeo, signMat);
+      board.position.set(0, 7.55, 0.22);
+      bCity.add(legL, legR, barG, board);
+    }
+    bCity.visible = false;
+    seg.add(bCity);
+
+    // --- BIOME 3: Costa / Praia ---
+    var bCoast = new THREE.Group();
+    var sea = new THREE.Mesh(waterStripGeo, waterMat);
+    sea.position.set(60, 0.02, 0);
+    bCoast.add(sea);
+    // Low coastal bollards
+    for (var bl = -8; bl <= 8; bl += 8) {
+      var bolL = new THREE.Mesh(bollardGeo, bollardMat);
+      bolL.position.set(-6.3, 0.55, bl);
+      var bolR = bolL.clone(); bolR.position.x = 6.3;
+      bCoast.add(bolL, bolR);
+    }
+    // Tilted stylized palm trees
+    addPalmTree(bCoast, -9.8 - (i % 3) * 2.2, -4, -1);
+    addPalmTree(bCoast, -11.6 - ((i + 1) % 2) * 2.8, 7, -1);
+    addPalmTree(bCoast, 9.8 + (i % 2) * 2.0, 2, 1);
+    bCoast.visible = false;
+    seg.add(bCoast);
+
+    // --- BIOME 4: Deserto / Cânion ---
+    var bDesert = new THREE.Group();
+    for (var sideD = -1; sideD <= 1; sideD += 2) {
+      // Flat-topped mesas (NO pointy pyramids!) safely far away
+      var msS = 0.85 + ((i + (sideD > 0 ? 1 : 0)) % 3) * 0.28;
+      var msGroup = new THREE.Group();
+      var msBase = new THREE.Mesh(mesaGeo, mesaMat);
+      var msCap = new THREE.Mesh(mesaCapGeo, mesaTopMat);
+      msCap.position.y = 7.4;
+      msGroup.add(msBase, msCap);
+      msGroup.scale.set(msS * 1.25, msS * 0.9, msS * 1.1);
+      msGroup.position.set(sideD * (22 + 13.5 * msS * 1.25 + (i % 2) * 7), 6.2 * msS, (i % 2 - 0.5) * 8);
+      bDesert.add(msGroup);
+
+      // Stylized saguaro cactus
+      var cx = sideD * (10.2 + ((i + (sideD > 0 ? 2 : 0)) % 3) * 2.6);
+      var cz = sideD > 0 ? -5 : 5;
+      var cac = new THREE.Group();
+      var cTr = new THREE.Mesh(cactusTrunkGeo, cactusMat);
+      cTr.position.y = 1.6;
+      var arm1 = new THREE.Mesh(cactusArmGeo, cactusMat);
+      arm1.position.set(0.45, 1.9, 0); arm1.rotation.z = -0.35;
+      var arm2 = new THREE.Mesh(cactusArmGeo, cactusMat);
+      arm2.position.set(-0.42, 1.5, 0); arm2.rotation.z = 0.40;
+      cac.add(cTr, arm1, arm2);
+      cac.position.set(cx, 0, cz);
+      bDesert.add(cac);
+
+      // Small desert rock
+      var rk = new THREE.Mesh(rockGeo, rockMat);
+      rk.scale.set(1.2, 0.72, 1.1);
+      rk.position.set(sideD * (8.2 + (i % 2) * 1.4), 0.35, sideD > 0 ? 6 : -6);
+      bDesert.add(rk);
+    }
+    bDesert.visible = false;
+    seg.add(bDesert);
+
+    // --- BIOME 5: Floresta ---
+    var bForest = new THREE.Group();
+    for (var sideF = -1; sideF <= 1; sideF += 2) {
+      addWoodFence(bForest, sideF);
+      // Close lush roadside shrubs
+      var sh1 = new THREE.Mesh(shrubGeo, shrubMat);
+      sh1.position.set(sideF * 7.8, 0.42, -5);
+      var sh2 = new THREE.Mesh(shrubGeo, shrubMat);
+      sh2.position.set(sideF * 8.1, 0.38, 6);
+      sh2.scale.set(1.2, 0.85, 1.1);
+      bForest.add(sh1, sh2);
+
+      // Dense mix of pines & multi-tier rounded broadleaf trees
+      addPineTree(bForest, sideF * (9.2 + (i % 2) * 1.6), -7, 1.05 + (i % 3) * 0.14);
+      addRoundTree(bForest, sideF * (10.6 + ((i + 1) % 3) * 1.8), 1, 1.0 + (i % 2) * 0.18);
+      addPineTree(bForest, sideF * (13.4 + (i % 3) * 2.2), 7, 1.15 + ((i + 1) % 2) * 0.22);
+      addRoundTree(bForest, sideF * (17.2 + (i % 2) * 3.0), -3, 1.25);
+    }
+    bForest.visible = false;
+    seg.add(bForest);
+
+    seg.userData.biomes = {
+      mountain_lake: bSerra,
+      city: bCity,
+      coast: bCoast,
+      desert: bDesert,
+      forest: bForest
+    };
 
     scene.add(seg);
     segments.push(seg);
   }
 
-  // Root Car Anchor Group (carries position & subtle roll)
+  // --- Car Groups ---
   var carGroup = new THREE.Group();
 
-  // --- 1. Upgraded 3rd-Person Exterior Car Group (STRICTLY hidden in Driver & Passenger cameras) ---
+  // 3rd-Person Exterior Car Group (hidden in Driver & Passenger)
   var exteriorCarGroup = new THREE.Group();
   var bodyMat = new THREE.MeshLambertMaterial({ color: 0x3b4d70 });
   var trimMat = new THREE.MeshLambertMaterial({ color: 0x1e2432 });
@@ -438,322 +899,264 @@
   var wheelMat = new THREE.MeshLambertMaterial({ color: 0x151820 });
   var rimMat = new THREE.MeshLambertMaterial({ color: 0xb8c4d9 });
 
-  // Soft ground contact shadow directly beneath car (depthWrite: false avoids z-fighting)
-  var shadowMat = new THREE.MeshBasicMaterial({
-    map: softTex.makeCarShadowTexture(),
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false
-  });
-  var shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 5.1), shadowMat);
+  var shadowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.65, 5.1),
+    new THREE.MeshBasicMaterial({ map: softTex.makeCarShadowTexture(), transparent: true, opacity: 0.72, depthWrite: false })
+  );
   shadowPlane.rotation.x = -Math.PI / 2;
   shadowPlane.position.set(0, 0.02, 0);
   exteriorCarGroup.add(shadowPlane);
 
   var lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.46, 4.30), bodyMat);
   lowerBody.position.set(0, 0.50, 0);
-  exteriorCarGroup.add(lowerBody);
-
   var hood = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.16, 1.32), roofMat);
-  hood.position.set(0, 0.76, -1.32);
-  hood.rotation.x = 0.08;
-  exteriorCarGroup.add(hood);
-
+  hood.position.set(0, 0.76, -1.32); hood.rotation.x = 0.08;
   var trunk = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.16, 0.92), roofMat);
   trunk.position.set(0, 0.77, 1.56);
-  exteriorCarGroup.add(trunk);
-
   var frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.22, 0.24), trimMat);
   frontBumper.position.set(0, 0.36, -2.14);
   var rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.24, 0.24), trimMat);
   rearBumper.position.set(0, 0.37, 2.14);
-  exteriorCarGroup.add(frontBumper, rearBumper);
-
   var cabinCore = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.50, 1.88), glassMat);
   cabinCore.position.set(0, 1.00, 0.12);
-  exteriorCarGroup.add(cabinCore);
-
   var rearGlassSlope = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.48, 0.52), glassMat);
-  rearGlassSlope.position.set(0, 0.95, 1.04);
-  rearGlassSlope.rotation.x = -0.52;
-  exteriorCarGroup.add(rearGlassSlope);
-
+  rearGlassSlope.position.set(0, 0.95, 1.04); rearGlassSlope.rotation.x = -0.52;
   var frontGlassSlope = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.48, 0.48), glassMat);
-  frontGlassSlope.position.set(0, 0.95, -0.78);
-  frontGlassSlope.rotation.x = 0.52;
-  exteriorCarGroup.add(frontGlassSlope);
-
+  frontGlassSlope.position.set(0, 0.95, -0.78); frontGlassSlope.rotation.x = 0.52;
   var roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.09, 1.52), roofMat);
   roofCap.position.set(0, 1.27, 0.12);
-  exteriorCarGroup.add(roofCap);
-
-  var mirrorGeo = new THREE.BoxGeometry(0.18, 0.10, 0.14);
-  var mirrorL = new THREE.Mesh(mirrorGeo, roofMat);
+  var mirrorL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.10, 0.14), roofMat);
   mirrorL.position.set(-1.02, 0.84, -0.58);
-  var mirrorR = mirrorL.clone();
-  mirrorR.position.x = 1.02;
-  exteriorCarGroup.add(mirrorL, mirrorR);
+  var mirrorR = mirrorL.clone(); mirrorR.position.x = 1.02;
+  exteriorCarGroup.add(lowerBody, hood, trunk, frontBumper, rearBumper, cabinCore, rearGlassSlope, frontGlassSlope, roofCap, mirrorL, mirrorR);
 
-  var wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
-  var rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.25, 10);
-  rimGeo.rotateZ(Math.PI / 2);
+  var wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12); wheelGeo.rotateZ(Math.PI / 2);
+  var rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.25, 10); rimGeo.rotateZ(Math.PI / 2);
   var wheelOffsets = [[-0.92, 0.32, -1.28], [0.92, 0.32, -1.28], [-0.92, 0.32, 1.28], [0.92, 0.32, 1.28]];
   for (var wi = 0; wi < wheelOffsets.length; wi++) {
     var wh = new THREE.Mesh(wheelGeo, wheelMat);
     wh.position.set(wheelOffsets[wi][0], wheelOffsets[wi][1], wheelOffsets[wi][2]);
-    exteriorCarGroup.add(wh);
     var rm = new THREE.Mesh(rimGeo, rimMat);
     rm.position.set(wheelOffsets[wi][0], wheelOffsets[wi][1], wheelOffsets[wi][2]);
-    exteriorCarGroup.add(rm);
+    exteriorCarGroup.add(wh, rm);
   }
 
   var tlGeo = new THREE.BoxGeometry(0.46, 0.13, 0.08);
-  var tl1 = new THREE.Mesh(tlGeo, tailMat);
-  tl1.position.set(-0.62, 0.64, 2.15);
-  var tl2 = tl1.clone();
-  tl2.position.x = 0.62;
+  var tl1 = new THREE.Mesh(tlGeo, tailMat); tl1.position.set(-0.62, 0.64, 2.15);
+  var tl2 = tl1.clone(); tl2.position.x = 0.62;
   exteriorCarGroup.add(tl1, tl2);
 
   var tailGlowMat = new THREE.SpriteMaterial({
-    map: softTex.makeSoftCircleTexture(
-      "rgba(255,70,95,0.88)",
-      "rgba(255,40,70,0.34)",
-      "rgba(255,20,50,0)",
-      48
-    ),
-    transparent: true,
-    opacity: 0.72,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
+    map: softTex.makeSoftCircleTexture("rgba(255,70,95,0.94)", "rgba(255,40,70,0.40)", "rgba(255,20,50,0)", 48),
+    transparent: true, opacity: 0.70, blending: THREE.AdditiveBlending, depthWrite: false
   });
-  var tlGlow1 = new THREE.Sprite(tailGlowMat);
-  tlGlow1.position.set(-0.62, 0.64, 2.24);
-  tlGlow1.scale.set(1.15, 0.85, 1);
-  var tlGlow2 = tlGlow1.clone();
-  tlGlow2.position.x = 0.62;
+  var tlGlow1 = new THREE.Sprite(tailGlowMat); tlGlow1.position.set(-0.62, 0.64, 2.24); tlGlow1.scale.set(1.18, 0.88, 1);
+  var tlGlow2 = tlGlow1.clone(); tlGlow2.position.x = 0.62;
   exteriorCarGroup.add(tlGlow1, tlGlow2);
 
   var hlGeo = new THREE.BoxGeometry(0.38, 0.13, 0.08);
-  var hl1 = new THREE.Mesh(hlGeo, headLensMat);
-  hl1.position.set(-0.64, 0.58, -2.15);
-  var hl2 = hl1.clone();
-  hl2.position.x = 0.64;
+  var hl1 = new THREE.Mesh(hlGeo, headLensMat); hl1.position.set(-0.64, 0.58, -2.15);
+  var hl2 = hl1.clone(); hl2.position.x = 0.64;
   exteriorCarGroup.add(hl1, hl2);
 
   var headLensGlowMat = new THREE.SpriteMaterial({
-    map: softTex.makeSoftCircleTexture(
-      "rgba(255,246,210,0.92)",
-      "rgba(255,232,175,0.35)",
-      "rgba(255,220,160,0)",
-      48
-    ),
-    transparent: true,
-    opacity: 0.0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
+    map: softTex.makeSoftCircleTexture("rgba(255,246,210,0.92)", "rgba(255,232,175,0.35)", "rgba(255,220,160,0)", 48),
+    transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false
   });
-  var hlGlow1 = new THREE.Sprite(headLensGlowMat);
-  hlGlow1.position.set(-0.64, 0.58, -2.24);
-  hlGlow1.scale.set(1.25, 1.1, 1);
-  var hlGlow2 = hlGlow1.clone();
-  hlGlow2.position.x = 0.64;
+  var hlGlow1 = new THREE.Sprite(headLensGlowMat); hlGlow1.position.set(-0.64, 0.58, -2.24); hlGlow1.scale.set(1.25, 1.1, 1);
+  var hlGlow2 = hlGlow1.clone(); hlGlow2.position.x = 0.64;
   exteriorCarGroup.add(hlGlow1, hlGlow2);
-
   carGroup.add(exteriorCarGroup);
 
-  // --- 2. Flat Additive Road Headlight Projections (y = 0.04, depthWrite: false) ---
+  // Flat Additive Road Headlight Projections (y = 0.04, depthWrite: false)
   var roadBeamMat = new THREE.MeshBasicMaterial({
     map: softTex.makeRoadLightGlowTexture(),
-    transparent: true,
-    opacity: 0.0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1
+    transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1
   });
-  var roadBeamGeo = new THREE.PlaneGeometry(4.0, 17.5);
-  roadBeamGeo.rotateX(-Math.PI / 2);
-  var roadBeamL = new THREE.Mesh(roadBeamGeo, roadBeamMat);
-  roadBeamL.position.set(-0.74, 0.04, -10.8);
-  var roadBeamR = new THREE.Mesh(roadBeamGeo, roadBeamMat);
-  roadBeamR.position.set(0.74, 0.04, -10.8);
+  var roadBeamGeo = new THREE.PlaneGeometry(4.0, 17.5); roadBeamGeo.rotateX(-Math.PI / 2);
+  var roadBeamL = new THREE.Mesh(roadBeamGeo, roadBeamMat); roadBeamL.position.set(-0.74, 0.04, -10.8);
+  var roadBeamR = new THREE.Mesh(roadBeamGeo, roadBeamMat); roadBeamR.position.set(0.74, 0.04, -10.8);
   carGroup.add(roadBeamL, roadBeamR);
 
-  // --- 3. Minimalist 1st-Person Cockpit (Dash well behind wheel; decoupled tilt/spin pivot!) ---
+  // --- Sleek 1st-Person Cockpit (i-Cockpit cluster cleanly ABOVE wheel rim — ZERO intersection!) ---
   var cockpitGroup = new THREE.Group();
   var dashBodyMat = new THREE.MeshLambertMaterial({ color: 0x151822 });
-  var dashTrimMat = new THREE.MeshLambertMaterial({ color: 0x202634 });
-  var clusterScreenMat = new THREE.MeshBasicMaterial({ color: 0x090c12 });
+  var dashTrimMat = new THREE.MeshLambertMaterial({ color: 0x1e2432 });
   var wheelGripMat = new THREE.MeshLambertMaterial({ color: 0x262d3d });
   var wheelHubMat = new THREE.MeshLambertMaterial({ color: 0x181d29 });
-  var accentBarMat = new THREE.MeshBasicMaterial({ color: 0xd0d8e8 });
+  var spokeSilverMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
 
-  // Main dashboard placed cleanly behind the steering column (front face at z = -0.82)
-  var dash = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.42, 0.44), dashBodyMat);
-  dash.position.set(0, 0.84, -1.04);
+  // Main wide low dashboard sitting behind the steering wheel
+  var dash = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.42, 0.44), dashBodyMat);
+  dash.position.set(0, 0.88, -1.14);
   cockpitGroup.add(dash);
 
-  // Matte upper instrument hood (clean depth offset at z = -0.84)
-  var dashHood = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.055, 0.24), dashTrimMat);
-  dashHood.position.set(-0.34, 1.135, -0.84);
-  cockpitGroup.add(dashHood);
+  // Compact gauge pod cleanly elevated ABOVE the upper steering wheel rim line (zero purple bars!)
+  var podHousing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.125, 0.08), dashTrimMat);
+  podHousing.position.set(-0.34, 1.145, -1.08);
+  cockpitGroup.add(podHousing);
 
-  // Recessed dark instrument cluster panel at z = -0.78
-  var clusterPanel = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.125, 0.024), clusterScreenMat);
-  clusterPanel.position.set(-0.34, 1.04, -0.78);
-  cockpitGroup.add(clusterPanel);
-
-  // Subtle minimalist gauge bars at z = -0.74 (NO big loud purple rectangle!)
-  var barWidths = [0.06, 0.055, 0.05, 0.045, 0.04];
-  for (var bi = 0; bi < barWidths.length; bi++) {
-    var bMat = bi === 4 ? accentBarMat : new THREE.MeshBasicMaterial({
-      color: bi < 2 ? 0x64748b : 0x94a3b8
-    });
-    var bar = new THREE.Mesh(new THREE.PlaneGeometry(barWidths[bi], 0.011), bMat);
-    bar.position.set(-0.46 + bi * 0.06, 1.045, -0.74);
-    cockpitGroup.add(bar);
-  }
-  // Thin hairline horizon divider beneath micro ticks
-  var dashLine = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.32, 0.006),
-    new THREE.MeshBasicMaterial({ color: 0x334155 })
+  var speedoScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.36, 0.098),
+    new THREE.MeshBasicMaterial({ map: dashTex })
   );
-  dashLine.position.set(-0.34, 1.015, -0.74);
-  cockpitGroup.add(dashLine);
+  speedoScreen.position.set(-0.34, 1.145, -1.035);
+  cockpitGroup.add(speedoScreen);
 
-  // Steering column shaft strictly tilted in X (parent stays fixed — zero wobble!)
+  // Decoupled Steering Column (fixed X tilt) + Spin Wheel (Z-only around exact hub center)
   var steeringColumnGroup = new THREE.Group();
-  steeringColumnGroup.position.set(-0.34, 0.96, -0.46);
-  steeringColumnGroup.rotation.x = -0.26;
+  steeringColumnGroup.position.set(-0.34, 0.96, -0.60);
+  steeringColumnGroup.rotation.x = -0.24;
 
-  var columnShaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.036, 0.044, 0.30, 10),
-    wheelHubMat
-  );
+  var columnShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.040, 0.34, 10), wheelHubMat);
   columnShaft.rotation.x = Math.PI / 2;
-  columnShaft.position.set(0, 0, -0.17);
+  columnShaft.position.set(0, 0, -0.18);
   steeringColumnGroup.add(columnShaft);
 
-  // Child spin group rotates ONLY around local Z centered exactly at the wheel hub
   var steeringWheelSpin = new THREE.Group();
-  var wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.024, 10, 28), wheelGripMat);
+  var wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 10, 28), wheelGripMat);
   steeringWheelSpin.add(wheelRing);
 
-  var wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.028, 12), wheelHubMat);
+  var wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.024, 12), wheelHubMat);
   wheelHub.rotation.x = Math.PI / 2;
   steeringWheelSpin.add(wheelHub);
 
-  // Tiny centered top marker on wheel rim so rotation reads cleanly
-  var rimMarker = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.026, 0.028), accentBarMat);
-  rimMarker.position.set(0, 0.18, 0.008);
-  steeringWheelSpin.add(rimMarker);
+  // Subtle neutral metallic 12-o'clock stitch (never loud purple)
+  var topStitch = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.020, 0.025), spokeSilverMat);
+  topStitch.position.set(0, 0.145, 0.004);
+  steeringWheelSpin.add(topStitch);
 
-  var spokeL = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.022, 0.018), wheelHubMat);
-  spokeL.position.set(-0.092, 0, 0);
-  var spokeR = spokeL.clone();
-  spokeR.position.x = 0.092;
-  var spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.135, 0.018), wheelHubMat);
-  spokeB.position.set(0, -0.092, 0);
+  var spokeL = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.018, 0.016), spokeSilverMat);
+  spokeL.position.set(-0.072, 0, 0);
+  var spokeR = spokeL.clone(); spokeR.position.x = 0.072;
+  var spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.105, 0.016), wheelHubMat);
+  spokeB.position.set(0, -0.072, 0);
   steeringWheelSpin.add(spokeL, spokeR, spokeB);
 
   steeringColumnGroup.add(steeringWheelSpin);
   cockpitGroup.add(steeringColumnGroup);
   carGroup.add(cockpitGroup);
-
   scene.add(carGroup);
 
-  // --- 4. Thin Straight 3D Rain Streaks Strictly Outside the Car Cabin ---
-  var rainCount = isBalanced ? 360 : 210;
-  var rainPos = new Float32Array(rainCount * 3);
+  // --- Crisp 3D Rain LineSegments (ALWAYS visible on Adreno GPU, ZERO dots/squares!) ---
+  var rainCount = isBalanced ? 260 : 170;
+  var rainPos = new Float32Array(rainCount * 6); // 2 vertices per streak
+  var rainData = [];
   var rainGeo = new THREE.BufferGeometry();
   rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
-  var rainMat = new THREE.PointsMaterial({
-    map: makeThinRainLineTexture(),
-    color: 0xdceeff,
-    size: 0.42,
+  var rainMat = new THREE.LineBasicMaterial({
+    color: 0xe2f1ff,
     transparent: true,
-    opacity: 0.62,
-    depthWrite: false
+    opacity: 0.68,
+    depthWrite: false,
+    depthTest: true
   });
-  var rainPoints = new THREE.Points(rainGeo, rainMat);
-  rainPoints.visible = false;
-  scene.add(rainPoints);
+  var rainLines = new THREE.LineSegments(rainGeo, rainMat);
+  rainLines.visible = false;
+  rainLines.frustumCulled = false;
+  scene.add(rainLines);
 
-  function placeRainDrop(attr, idx, randomY) {
+  function spawnDrop(idx, randomY) {
     var rx, ry, rz;
-    ry = randomY ? (Math.random() * 14) : (11 + Math.random() * 5);
+    ry = randomY ? (Math.random() * 17.5) : (13.5 + Math.random() * 5.0);
     if (cfg.camera === "driver") {
-      // Strictly ahead of windshield (z <= -4.5) — zero drops inside cockpit!
-      rx = carLaneX + (Math.random() - 0.5) * 26;
-      rz = -4.5 - Math.random() * 39.5;
+      // Strictly ahead of windshield (z <= -5.0)
+      rx = carLaneX + (Math.random() - 0.5) * 28;
+      rz = -5.0 - Math.random() * 35.0;
     } else if (cfg.camera === "passenger") {
-      // Strictly outside right side window (x >= carLaneX + 2.8)
+      // Strictly outside right side window
       rx = carLaneX + 2.8 + Math.random() * 20;
-      rz = -34 + Math.random() * 46;
+      rz = -34 + Math.random() * 44;
     } else {
-      // 3rd person: keep clear of car interior volume
+      // 3rd person: wide box around & ahead of rear camera, excluding car cabin box
       do {
-        rx = carLaneX + (Math.random() - 0.5) * 28;
-        rz = -42 + Math.random() * 50;
-      } while (Math.abs(rx - carLaneX) < 1.6 && rz > -2.8 && rz < 2.8);
+        rx = carLaneX + (Math.random() - 0.5) * 36;
+        rz = -38 + Math.random() * 44;
+      } while (Math.abs(rx - carLaneX) < 1.5 && rz > -2.5 && rz < 2.5 && ry < 2.2);
     }
-    attr.setXYZ(idx, rx, ry, rz);
+    rainData[idx] = {
+      x: rx,
+      y: ry,
+      z: rz,
+      len: 1.15 + Math.random() * 0.95,
+      spd: 17.5 + Math.random() * 6.5
+    };
+  }
+
+  function writeDropToBuffer(idx) {
+    var d = rainData[idx];
+    var slant = cfg.camera === "passenger" ? -0.22 : 0.08;
+    var o = idx * 6;
+    rainPos[o]     = d.x;
+    rainPos[o + 1] = d.y;
+    rainPos[o + 2] = d.z;
+    rainPos[o + 3] = d.x + slant;
+    rainPos[o + 4] = d.y - d.len;
+    rainPos[o + 5] = d.z;
   }
 
   function reseedRainForCamera() {
-    var rp = rainGeo.attributes.position;
     for (var r = 0; r < rainCount; r++) {
-      placeRainDrop(rp, r, true);
+      spawnDrop(r, true);
+      writeDropToBuffer(r);
     }
-    rp.needsUpdate = true;
+    rainGeo.attributes.position.needsUpdate = true;
   }
   reseedRainForCamera();
 
+  function applyBiome() {
+    for (var i = 0; i < segments.length; i++) {
+      var bm = segments[i].userData.biomes;
+      for (var k in bm) {
+        if (Object.prototype.hasOwnProperty.call(bm, k)) {
+          bm[k].visible = (k === cfg.biome);
+        }
+      }
+      // Clean beach vibe hides tall highway lamp posts in Coast mode
+      lampRefs[i].visible = (cfg.biome !== "coast");
+    }
+    groundMat.map = GROUND_TEX[cfg.biome] || GROUND_TEX.mountain_lake;
+    groundMat.needsUpdate = true;
+  }
+
   function applyAtmosphere() {
-    var top, mid, bot, fogHex, fogDens, gndHex, mtHex, treeHex, treeTopHex;
+    var top, mid, bot, fogHex, fogDens, gndTint;
     var hemiS, hemiG, hemiInt, sunInt, lampsOn;
+    var isNight = cfg.weather === "night" || (cfg.biome === "city" && cfg.weather !== "sun" && cfg.weather !== "sunset");
 
     if (cfg.mood === "sad") {
       lampsOn = true;
-      if (cfg.weather === "night") {
-        top = "#060914"; mid = "#101b33"; bot = "#1e2e4d"; fogHex = 0x131d33; fogDens = 0.0105;
-        gndHex = 0x24313d; mtHex = 0x182538; treeHex = 0x192b36; treeTopHex = 0x203542;
-        hemiS = 0x526b9c; hemiG = 0x141d29; hemiInt = 0.78; sunInt = 0.24;
+      if (isNight) {
+        top = "#060914"; mid = "#101b33"; bot = "#1e2e4d"; fogHex = 0x131d33; fogDens = 0.010;
+        gndTint = 0x8a9eb3; hemiS = 0x526b9c; hemiG = 0x141d29; hemiInt = 0.78; sunInt = 0.24;
       } else if (cfg.weather === "sunset") {
-        top = "#1d2642"; mid = "#4b4b6e"; bot = "#806d80"; fogHex = 0x4c4e6b; fogDens = 0.011;
-        gndHex = 0x3b4852; mtHex = 0x303c52; treeHex = 0x253b42; treeTopHex = 0x2e4850;
-        hemiS = 0x8d97bd; hemiG = 0x222a36; hemiInt = 0.80; sunInt = 0.40;
+        top = "#1d2642"; mid = "#4b4b6e"; bot = "#806d80"; fogHex = 0x4c4e6b; fogDens = 0.0105;
+        gndTint = 0xa0aab8; hemiS = 0x8d97bd; hemiG = 0x222a36; hemiInt = 0.80; sunInt = 0.40;
       } else {
-        top = "#1c283b"; mid = "#3c4f69"; bot = "#6b7e96"; fogHex = 0x465870; fogDens = 0.0115;
-        gndHex = 0x344650; mtHex = 0x2f4154; treeHex = 0x243d40; treeTopHex = 0x2d4b4f;
-        hemiS = 0x8aa3c2; hemiG = 0x1f2b33; hemiInt = 0.72; sunInt = 0.34;
+        top = "#1c283b"; mid = "#3c4f69"; bot = "#6b7e96"; fogHex = 0x465870; fogDens = 0.0108;
+        gndTint = 0x8ea0b2; hemiS = 0x8aa3c2; hemiG = 0x1f2b33; hemiInt = 0.72; sunInt = 0.34;
       }
-      roadMat.color.setHex(0x8899b3);
+      roadMat.color.setHex(0x8a9cb5);
     } else {
-      // Natural muted meadow tones (no neon-green glare!)
-      if (cfg.weather === "night") {
-        top = "#0b1126"; mid = "#1d2c59"; bot = "#35497a"; fogHex = 0x1c294f; fogDens = 0.0092;
-        gndHex = 0x2e4a40; mtHex = 0x273959; treeHex = 0x224a3e; treeTopHex = 0x2b5c4d;
-        hemiS = 0x7692cf; hemiG = 0x1c2b29; hemiInt = 0.78; sunInt = 0.34;
+      if (isNight) {
+        top = "#091026"; mid = "#1a2852"; bot = "#314675"; fogHex = 0x182548; fogDens = 0.0090;
+        gndTint = 0x7b8ea8; hemiS = 0x7692cf; hemiG = 0x1c2b29; hemiInt = 0.78; sunInt = 0.34;
         lampsOn = true;
       } else if (cfg.weather === "sunset") {
-        top = "#3a2d6b"; mid = "#d66779"; bot = "#ffbe73"; fogHex = 0xd98e7c; fogDens = 0.0082;
-        gndHex = 0x7e8760; mtHex = 0x78556e; treeHex = 0x4b7042; treeTopHex = 0x5c8550;
-        hemiS = 0xffc699; hemiG = 0x4d4347; hemiInt = 0.82; sunInt = 0.76;
+        top = "#3a2d6b"; mid = "#d66779"; bot = "#ffbe73"; fogHex = 0xd98e7c; fogDens = 0.0080;
+        gndTint = 0xffd2b8; hemiS = 0xffc699; hemiG = 0x4d4347; hemiInt = 0.82; sunInt = 0.76;
         lampsOn = true;
       } else if (cfg.weather === "rain") {
-        top = "#4a6785"; mid = "#7492b0"; bot = "#a5bdd2"; fogHex = 0x86a0b8; fogDens = 0.0092;
-        gndHex = 0x567560; mtHex = 0x4b6376; treeHex = 0x345e45; treeTopHex = 0x3f7053;
-        hemiS = 0xa9c0d6; hemiG = 0x33473c; hemiInt = 0.68; sunInt = 0.36;
+        top = "#4a6785"; mid = "#7492b0"; bot = "#a5bdd2"; fogHex = 0x86a0b8; fogDens = 0.0085;
+        gndTint = 0xa8bacb; hemiS = 0xa9c0d6; hemiG = 0x33473c; hemiInt = 0.68; sunInt = 0.38;
         lampsOn = true;
       } else {
-        top = "#2f82db"; mid = "#7cc4f5"; bot = "#fceec7"; fogHex = 0x99cef0; fogDens = 0.0070;
-        gndHex = 0x8ca87a; mtHex = 0x5c858c; treeHex = 0x457d50; treeTopHex = 0x569160;
-        hemiS = 0xdff2ff; hemiG = 0x4c6e46; hemiInt = 0.80; sunInt = 0.82;
+        top = "#2f82db"; mid = "#7cc4f5"; bot = "#fceec7"; fogHex = 0x99cef0; fogDens = 0.0068;
+        gndTint = 0xffffff; hemiS = 0xdff2ff; hemiG = 0x4c6e46; hemiInt = 0.82; sunInt = 0.84;
         lampsOn = false;
       }
-      roadMat.color.setHex(cfg.weather === "rain" ? 0x8a9eb5 : 0xffffff);
+      roadMat.color.setHex(cfg.weather === "rain" ? 0x8da1b8 : 0xffffff);
     }
 
     var grad = skyCtx.createLinearGradient(0, 0, 0, 256);
@@ -766,39 +1169,81 @@
 
     fog.color.setHex(fogHex);
     fog.density = fogDens;
-    groundMat.color.setHex(gndHex);
-    mountainMat.color.setHex(mtHex);
-    treeCrownMat.color.setHex(treeHex);
-    treeCrownTopMat.color.setHex(treeTopHex);
+    groundMat.color.setHex(gndTint);
     hemiLight.color.setHex(hemiS);
     hemiLight.groundColor.setHex(hemiG);
     hemiLight.intensity = hemiInt;
     dirLight.intensity = sunInt;
 
-    starMat.opacity = cfg.weather === "night" ? 0.95 : (cfg.mood === "sad" && cfg.weather === "sunset" ? 0.42 : 0);
-    haloMat.opacity = lampsOn ? 0.88 : 0.0;
+    // Clouds & celestial discs (always gives sky depth!)
+    var showSun = cfg.weather === "sun" || cfg.weather === "sunset";
+    sunDiscMat.opacity = showSun ? (cfg.weather === "sunset" ? 0.92 : 0.78) : 0.0;
+    sunSprite.position.y = cfg.weather === "sunset" ? 26 : 74;
+    sunSprite.position.x = cfg.weather === "sunset" ? 28 : 54;
+
+    moonDiscMat.opacity = isNight ? (cfg.weather === "rain" ? 0.36 : 0.92) : 0.0;
+    starMat.opacity = isNight ? (cfg.weather === "rain" ? 0.32 : 0.95) : (cfg.mood === "sad" && cfg.weather === "sunset" ? 0.42 : 0);
+
+    if (cfg.weather === "sunset") {
+      cloudMat.color.setHex(0xffe1cf); cloudMat.emissive.setHex(0x522938); cloudMat.opacity = 0.84;
+    } else if (isNight) {
+      cloudMat.color.setHex(0x3b4d70); cloudMat.emissive.setHex(0x101729); cloudMat.opacity = 0.62;
+    } else if (cfg.weather === "rain") {
+      cloudMat.color.setHex(0x9fb0c4); cloudMat.emissive.setHex(0x222c3a); cloudMat.opacity = 0.88;
+    } else {
+      cloudMat.color.setHex(0xffffff); cloudMat.emissive.setHex(0x384459); cloudMat.opacity = 0.86;
+    }
+
+    // Water reflects sky tint naturally
+    waterMat.color.setHex(isNight ? 0x26486e : (cfg.weather === "sunset" ? 0x9c7b94 : (cfg.weather === "rain" ? 0x4f7494 : 0x4ca9de)));
+
+    haloMat.opacity = lampsOn ? 0.86 : 0.0;
     bulbMat.color.setHex(lampsOn ? 0xffe0a3 : 0x7a8291);
-    roadBeamMat.opacity = lampsOn ? (cfg.weather === "night" ? 0.64 : 0.38) : 0.0;
+    roadBeamMat.opacity = lampsOn ? (isNight ? 0.62 : 0.38) : 0.0;
     headLensGlowMat.opacity = lampsOn ? 0.80 : 0.0;
-    tailGlowMat.opacity = lampsOn ? 0.92 : 0.45;
-    rainPoints.visible = cfg.weather === "rain";
+
+    // Clearly visible crisp rain streaks in both Happy & Sad rain modes!
+    rainLines.visible = (cfg.weather === "rain");
+    rainMat.color.setHex(cfg.mood === "sad" ? 0xdbeeff : 0xf4f9ff);
+    rainMat.opacity = cfg.mood === "sad" ? 0.72 : 0.78;
   }
 
-  // UI Wiring
+  // --- UI Wiring ---
   var menuPanel = document.getElementById("menu-panel");
   var menuBtn = document.getElementById("menu-btn");
   var quickCamBtn = document.getElementById("quick-cam-btn");
+  var quickDriveBtn = document.getElementById("quick-drive-btn");
   var badgeStatus = document.getElementById("badge-status");
   var steerControls = document.getElementById("steer-controls");
-  var autopilotRow = document.getElementById("autopilot-row");
+  var pedalControls = document.getElementById("pedal-controls");
+  var speedoPill = document.getElementById("speedo-pill");
+  var speedoVal = document.getElementById("speedo-val");
+  var driveModeRow = document.getElementById("drivemode-row");
+  var speedRow = document.getElementById("speed-row");
+
+  function clearActivePointers() {
+    activePointers.left.clear();
+    activePointers.right.clear();
+    activePointers.gas.clear();
+    activePointers.brake.clear();
+    document.getElementById("btn-left").className = "steer-btn";
+    document.getElementById("btn-right").className = "steer-btn";
+    document.getElementById("btn-brake").className = "pedal-btn";
+    document.getElementById("btn-gas").className = "pedal-btn";
+  }
+
+  function isManualActive() {
+    return cfg.camera !== "passenger" && cfg.driveMode === "manual";
+  }
 
   function syncUi() {
     var groups = [
       ["cam-chips", cfg.camera],
+      ["biome-chips", cfg.biome],
       ["mood-chips", cfg.mood],
       ["weather-chips", cfg.weather],
       ["speed-chips", cfg.speed],
-      ["pilot-chips", cfg.driverPilot]
+      ["drive-chips", cfg.driveMode]
     ];
     for (var g = 0; g < groups.length; g++) {
       var el = document.getElementById(groups[g][0]);
@@ -812,23 +1257,30 @@
 
     var isDriver = cfg.camera === "driver";
     var isPassenger = cfg.camera === "passenger";
-    var isThird = cfg.camera === "third";
-    autopilotRow.style.display = isDriver ? "block" : "none";
-    steerControls.className = (isDriver && cfg.driverPilot === "manual") ? "visible" : "";
+    var manual = isManualActive();
+
+    driveModeRow.style.display = isPassenger ? "none" : "block";
+    speedRow.style.display = manual ? "none" : "block";
+    quickDriveBtn.className = isPassenger ? "pill-btn" : "pill-btn visible";
+    quickDriveBtn.textContent = manual ? "Manual" : "Auto";
+    quickDriveBtn.style.background = manual ? accentColor : "rgba(15, 18, 28, 0.76)";
+
+    steerControls.className = manual ? "visible" : "";
+    pedalControls.className = manual ? "visible" : "";
+    speedoPill.className = (manual && !isDriver) ? "visible" : "";
+
+    if (!manual) clearActivePointers();
 
     cockpitGroup.visible = isDriver;
-    exteriorCarGroup.visible = isThird;
+    exteriorCarGroup.visible = (cfg.camera === "third");
 
     if (isPassenger) {
-      badgeStatus.textContent = "Passageiro (Banco de Trás) · Piloto automático · Arraste para olhar";
+      badgeStatus.textContent = "Passageiro · Piloto automático · Arraste para olhar";
     } else if (isDriver) {
-      badgeStatus.textContent = cfg.driverPilot === "auto"
-        ? "1ª Pessoa (Motorista) · Piloto automático"
-        : "1ª Pessoa (Motorista) · Controle manual";
+      badgeStatus.textContent = manual ? "1ª Pessoa · Dirigir Manual" : "1ª Pessoa · Piloto automático";
     } else {
-      badgeStatus.textContent = "3ª Pessoa · Viagem contínua";
+      badgeStatus.textContent = manual ? "3ª Pessoa · Dirigir Manual" : "3ª Pessoa · Piloto automático";
     }
-    accentBarMat.color.set(accentColor);
   }
 
   function bindGroup(id, key) {
@@ -844,15 +1296,17 @@
       if (key === "weather" && cfg.weather === "rain") {
         reseedRainForCamera();
       }
+      if (key === "biome") applyBiome();
       syncUi();
       applyAtmosphere();
     });
   }
   bindGroup("cam-chips", "camera");
+  bindGroup("biome-chips", "biome");
   bindGroup("mood-chips", "mood");
   bindGroup("weather-chips", "weather");
   bindGroup("speed-chips", "speed");
-  bindGroup("pilot-chips", "driverPilot");
+  bindGroup("drive-chips", "driveMode");
 
   menuBtn.addEventListener("click", function (e) {
     e.stopPropagation();
@@ -870,36 +1324,55 @@
     syncUi();
   });
 
-  // Steering buttons for Driver manual mode
-  var btnL = document.getElementById("btn-left");
-  var btnR = document.getElementById("btn-right");
-  btnL.addEventListener("touchstart", function (e) { e.stopPropagation(); steerLeft = true; }, { passive: true });
-  btnL.addEventListener("touchend", function () { steerLeft = false; }, { passive: true });
-  btnL.addEventListener("touchcancel", function () { steerLeft = false; }, { passive: true });
-  btnR.addEventListener("touchstart", function (e) { e.stopPropagation(); steerRight = true; }, { passive: true });
-  btnR.addEventListener("touchend", function () { steerRight = false; }, { passive: true });
-  btnR.addEventListener("touchcancel", function () { steerRight = false; }, { passive: true });
+  quickDriveBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    cfg.driveMode = cfg.driveMode === "manual" ? "auto" : "manual";
+    syncUi();
+  });
 
-  // Smoothly clamped drag-look inside Passenger window opening (road -> horizon -> sky)
+  // Real Multi-Touch Pointer Handlers (steer + gas/brake simultaneously!)
+  function bindHoldControl(id, key, baseClass) {
+    var el = document.getElementById(id);
+    function updateVis() {
+      el.className = isHeld(key) ? (baseClass + " pressed") : baseClass;
+    }
+    el.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      activePointers[key].add(e.pointerId);
+      if (el.setPointerCapture) {
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      updateVis();
+    });
+    function release(e) {
+      activePointers[key].delete(e.pointerId);
+      updateVis();
+    }
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+    el.addEventListener("lostpointercapture", release);
+  }
+
+  bindHoldControl("btn-left", "left", "steer-btn");
+  bindHoldControl("btn-right", "right", "steer-btn");
+  bindHoldControl("btn-brake", "brake", "pedal-btn");
+  bindHoldControl("btn-gas", "gas", "pedal-btn");
+
+  // Drag-look inside Passenger window opening
   var dragging = false, lastX = 0, lastY = 0;
   canvas.addEventListener("touchstart", function (e) {
-    if (menuOpen) {
-      menuOpen = false;
-      menuPanel.className = "";
-    }
+    if (menuOpen) { menuOpen = false; menuPanel.className = ""; }
     var t = e.changedTouches[0];
     dragging = true;
     lastX = t.clientX;
     lastY = t.clientY;
   }, { passive: true });
-
   canvas.addEventListener("touchmove", function (e) {
     if (!dragging) return;
     var t = e.changedTouches[0];
-    var dx = t.clientX - lastX;
-    var dy = t.clientY - lastY;
-    lastX = t.clientX;
-    lastY = t.clientY;
+    var dx = t.clientX - lastX, dy = t.clientY - lastY;
+    lastX = t.clientX; lastY = t.clientY;
     if (cfg.camera === "passenger") {
       passengerLookYaw = Math.max(-0.42, Math.min(0.34, passengerLookYaw - dx * 0.0030));
       passengerLookPitch = Math.max(-0.14, Math.min(0.28, passengerLookPitch - dy * 0.0028));
@@ -907,21 +1380,22 @@
   }, { passive: true });
   canvas.addEventListener("touchend", function () { dragging = false; }, { passive: true });
 
-  // Light, Airy Passenger Window Frame (>85% viewport open for scenery!)
+  // Light Passenger Window Frame + Clipped Windshield Streaks (ZERO round head dots!)
   function renderWindowOverlay(dt) {
     var w = window.innerWidth;
     var h = window.innerHeight;
     ovCtx.clearRect(0, 0, w, h);
 
-    var isInternal = cfg.camera === "passenger" || cfg.camera === "driver";
-    if (!isInternal) return;
+    var isPassenger = cfg.camera === "passenger";
+    var isDriver = cfg.camera === "driver";
+    if (!isPassenger && !isDriver) return;
 
-    if (cfg.camera === "passenger") {
-      // Very subtle diagonal glass sheen across window
+    if (isPassenger) {
+      // Subtle diagonal glass sheen
       var glassSheen = ovCtx.createLinearGradient(0, 0, w * 0.72, h * 0.85);
       glassSheen.addColorStop(0.0, "rgba(255,255,255,0.025)");
       glassSheen.addColorStop(0.5, "rgba(255,255,255,0)");
-      glassSheen.addColorStop(1.0, "rgba(180,210,255,0.018)");
+      glassSheen.addColorStop(1.0, "rgba(180,210,255,0.016)");
       ovCtx.fillStyle = glassSheen;
       ovCtx.fillRect(0, 0, w, h);
 
@@ -934,11 +1408,10 @@
       sillGrad.addColorStop(1.0, "rgba(8,10,16,0.94)");
       ovCtx.fillStyle = sillGrad;
       ovCtx.fillRect(0, sillY, w, sillH);
-
       ovCtx.fillStyle = "rgba(255,255,255,0.14)";
       ovCtx.fillRect(0, sillY, w, 1.2);
 
-      // Slim angled B-pillar on far left (right side stays completely open!)
+      // Slim angled left B-pillar (>85% open!)
       ovCtx.fillStyle = "rgba(12,15,24,0.82)";
       ovCtx.beginPath();
       ovCtx.moveTo(0, 0);
@@ -947,8 +1420,6 @@
       ovCtx.lineTo(0, sillY);
       ovCtx.closePath();
       ovCtx.fill();
-
-      // Subtle inner trim edge along left B-pillar
       ovCtx.strokeStyle = "rgba(255,255,255,0.10)";
       ovCtx.lineWidth = 1.2;
       ovCtx.beginPath();
@@ -956,7 +1427,7 @@
       ovCtx.lineTo(w * 0.024, sillY);
       ovCtx.stroke();
 
-      // Soft airy roof headliner edge along top (~3.2% height)
+      // Soft airy top headliner (~3.2%)
       var topH = Math.max(18, h * 0.032);
       var topGrad = ovCtx.createLinearGradient(0, 0, 0, topH);
       topGrad.addColorStop(0.0, "rgba(10,13,20,0.52)");
@@ -965,31 +1436,47 @@
       ovCtx.fillRect(0, 0, w, topH);
     }
 
-    // Subtle raindrops gliding smoothly across window glass when raining
+    // Subtle tapered rain streaks strictly on glass (NO circular dot head, clipped above driver dash!)
     if (cfg.weather === "rain") {
-      ovCtx.strokeStyle = "rgba(218, 236, 255, 0.30)";
-      ovCtx.fillStyle = "rgba(230, 244, 255, 0.34)";
-      var driftX = cfg.camera === "passenger" ? -0.22 : 0.02;
+      ovCtx.save();
+      if (isDriver) {
+        // Clip strictly to windshield glass above the dashboard speedometer pod & steering wheel
+        ovCtx.beginPath();
+        ovCtx.rect(0, 0, w, h * 0.54);
+        ovCtx.clip();
+      } else if (isPassenger) {
+        // Keep droplets cleanly inside open glass above bottom door sill
+        ovCtx.beginPath();
+        ovCtx.rect(0, 0, w, h - Math.max(28, h * 0.060));
+        ovCtx.clip();
+      }
+
+      var driftX = isPassenger ? -0.22 : 0.02;
+      ovCtx.lineCap = "round";
       for (var i = 0; i < windowDrops.length; i++) {
         var d = windowDrops[i];
         d.y += d.speed * dt;
         d.x += driftX * d.speed * dt;
         if (d.y > 1.05 || d.x < -0.05) {
-          d.y = -0.04;
+          d.y = -0.06;
           d.x = Math.random() * 1.15;
         }
         var px = d.x * w;
-        var py = d.y * h;
-        ovCtx.lineWidth = d.r * 0.65;
+        var py = d.y * (isDriver ? h * 0.56 : h);
+        var tx = px - driftX * d.len * 1.8;
+        var ty = py - d.len;
+        var sg = ovCtx.createLinearGradient(tx, ty, px, py);
+        sg.addColorStop(0.0, "rgba(220,238,255,0)");
+        sg.addColorStop(0.55, "rgba(220,238,255,0.28)");
+        sg.addColorStop(1.0, "rgba(235,246,255,0.06)");
+        ovCtx.strokeStyle = sg;
+        ovCtx.lineWidth = d.w;
         ovCtx.beginPath();
-        ovCtx.moveTo(px, py);
-        ovCtx.lineTo(px - driftX * d.len * 1.8, py - d.len);
+        ovCtx.moveTo(tx, ty);
+        ovCtx.lineTo(px, py);
         ovCtx.stroke();
-
-        ovCtx.beginPath();
-        ovCtx.arc(px, py, d.r, 0, Math.PI * 2);
-        ovCtx.fill();
       }
+      ovCtx.restore();
     }
   }
 
@@ -1008,17 +1495,45 @@
     resizeOverlay();
   });
 
+  applyBiome();
   syncUi();
   applyAtmosphere();
+  updateDashDisplay(currentSpeedWU * 3.6, false);
 
-  // Main FPS-capped Loop
+  // --- Main FPS-Capped Loop ---
   var totalTime = 0;
   var smoothWheelAngle = 0;
 
   bridge.createLoop(function (dt) {
     totalTime += dt;
-    var speed = SPEEDS[cfg.speed] || 30;
-    var stepZ = speed * dt;
+    var manual = isManualActive();
+    var braking = manual && isHeld("brake");
+    var gassing = manual && isHeld("gas");
+
+    // Smooth speed physics (manual pedals vs autopilot cruise)
+    if (manual) {
+      if (gassing) {
+        // Progressive acceleration curve up to ~180 km/h (50 WU/s)
+        var accel = 22.0 * (1.0 - (currentSpeedWU / (MAX_MANUAL_WU + 10.0)) * 0.55);
+        currentSpeedWU = Math.min(MAX_MANUAL_WU, currentSpeedWU + accel * dt);
+      } else if (braking) {
+        currentSpeedWU = Math.max(0, currentSpeedWU - 34.0 * dt);
+      } else {
+        // Gentle natural engine-braking / coasting decay
+        currentSpeedWU = Math.max(0, currentSpeedWU - 5.2 * dt);
+      }
+    } else {
+      var cruiseTarget = AUTO_SPEEDS_WU[cfg.speed] || 30;
+      currentSpeedWU += (cruiseTarget - currentSpeedWU) * Math.min(1, dt * 2.2);
+    }
+
+    var speedKmh = currentSpeedWU * 3.6;
+    updateDashDisplay(speedKmh, braking);
+    if (manual && cfg.camera === "third") {
+      speedoVal.textContent = String(Math.round(speedKmh));
+    }
+
+    var stepZ = currentSpeedWU * dt;
 
     // Recycle highway segments with ZERO allocations
     for (var i = 0; i < SEG_COUNT; i++) {
@@ -1029,25 +1544,45 @@
       }
     }
 
-    // Manual steering strictly clamped inside the two asphalt lanes ([-2.2, +2.2])
-    var isManualDriver = cfg.camera === "driver" && cfg.driverPilot === "manual";
-    if (isManualDriver) {
-      if (steerLeft) targetLaneX = Math.max(-2.2, targetLaneX - dt * 4.8);
-      if (steerRight) targetLaneX = Math.min(2.2, targetLaneX + dt * 4.8);
+    // Gentle scrolling water wave shimmer (Coast & Serra/Lago)
+    waterTex.offset.y -= (stepZ * 0.015 + dt * 0.04);
+
+    // Steering (clamped strictly inside [-2.4, +2.4] asphalt lanes)
+    if (manual) {
+      var steerFactor = 0.35 + 0.65 * Math.min(1, currentSpeedWU / 18.0);
+      if (isHeld("left"))  targetLaneX = Math.max(-2.4, targetLaneX - dt * 5.2 * steerFactor);
+      if (isHeld("right")) targetLaneX = Math.min(2.4, targetLaneX + dt * 5.2 * steerFactor);
     } else {
       targetLaneX = 1.85 + Math.sin(totalTime * 0.35) * 0.28;
     }
+
     var prevLane = carLaneX;
-    carLaneX += (targetLaneX - carLaneX) * Math.min(1, dt * 5.5);
+    carLaneX += (targetLaneX - carLaneX) * Math.min(1, dt * 6.0);
     var steerDelta = (carLaneX - prevLane) / Math.max(dt, 0.016);
 
-    // Subtle suspension bounce + centered Z-only wheel rotation
-    var roadBounce = Math.sin(totalTime * (speed * 0.40)) * 0.016;
+    // Subtle suspension bounce scales with speed
+    var roadBounce = currentSpeedWU > 0.5
+      ? Math.sin(totalTime * (currentSpeedWU * 0.40)) * 0.014 * Math.min(1, currentSpeedWU / 16)
+      : 0;
     carGroup.position.set(carLaneX, roadBounce, 0);
-    carGroup.rotation.z = -steerDelta * 0.014;
+    carGroup.rotation.z = -steerDelta * 0.016;
 
-    var targetWheelAngle = Math.max(-0.55, Math.min(0.55, -steerDelta * 0.24));
-    smoothWheelAngle += (targetWheelAngle - smoothWheelAngle) * Math.min(1, dt * 10);
+    // Intensify taillights & glow when braking in 3rd person!
+    if (braking) {
+      tailMat.color.setHex(0xff1e38);
+      tailGlowMat.opacity = 1.0;
+      tlGlow1.scale.set(1.65, 1.25, 1);
+      tlGlow2.scale.set(1.65, 1.25, 1);
+    } else {
+      var lightsOn = (cfg.weather === "night" || cfg.weather === "rain" || cfg.weather === "sunset" || cfg.mood === "sad");
+      tailMat.color.setHex(lightsOn ? 0xff3048 : 0xb82235);
+      tailGlowMat.opacity = lightsOn ? 0.72 : 0.28;
+      tlGlow1.scale.set(1.18, 0.88, 1);
+      tlGlow2.scale.set(1.18, 0.88, 1);
+    }
+
+    var targetWheelAngle = Math.max(-0.62, Math.min(0.62, -steerDelta * 0.28));
+    smoothWheelAngle += (targetWheelAngle - smoothWheelAngle) * Math.min(1, dt * 11);
     steeringWheelSpin.rotation.z = smoothWheelAngle;
 
     // Camera positioning
@@ -1056,49 +1591,43 @@
       camera.position.set(carLaneX * 0.85, 2.55 + roadBounce * 0.45, 6.4);
       camera.rotation.set(-0.15, 0, 0);
     } else if (cfg.camera === "driver") {
-      camera.position.set(carLaneX - 0.34, 1.32 + roadBounce * 0.80, 0.06);
-      camera.rotation.set(-0.045, -steerDelta * 0.010, 0);
+      camera.position.set(carLaneX - 0.34, 1.30 + roadBounce * 0.75, 0.08);
+      camera.rotation.set(-0.07, -steerDelta * 0.010, 0);
     } else {
-      // Back-Seat Passenger: diagonal forward-right panoramic gaze (road edge, trees, lamps & sky)
       camera.position.set(carLaneX + 0.44, 1.42 + roadBounce * 0.85, 0.65);
-      var baseSideYaw = -0.62;
       var gentleDrift = Math.sin(totalTime * 0.22) * 0.028;
-      camera.rotation.set(
-        0.05 + passengerLookPitch,
-        baseSideYaw + passengerLookYaw + gentleDrift,
-        0
-      );
+      camera.rotation.set(0.05 + passengerLookPitch, -0.62 + passengerLookYaw + gentleDrift, 0);
     }
 
-    skyMesh.position.copy(camera.position);
+    // Drift sky clouds & keep sky dome centered on camera
+    skyGroup.position.set(camera.position.x, 0, camera.position.z);
+    for (var ci = 0; ci < skyClouds.length; ci++) {
+      skyClouds[ci].group.position.x += skyClouds[ci].speed * dt;
+      if (skyClouds[ci].group.position.x > 140) skyClouds[ci].group.position.x = -140;
+    }
 
-    // Recycle 3D rain streaks strictly outside the active camera cabin
-    if (rainPoints.visible) {
-      var rp = rainGeo.attributes.position;
+    // Update crisp 3D rain LineSegments (visible in ALL 3 cameras when raining!)
+    if (rainLines.visible) {
       for (var r = 0; r < rainCount; r++) {
-        var rx = rp.getX(r);
-        var ry = rp.getY(r) - dt * 15.0;
-        var rz = rp.getZ(r) + stepZ * 0.85;
+        var d = rainData[r];
+        d.y -= d.spd * dt;
+        d.z += stepZ * 0.65;
+        if (cfg.camera === "passenger") d.x -= dt * 1.4;
 
-        var outOfBounds = ry < 0;
+        var out = d.y < 0;
         if (cfg.camera === "driver") {
-          if (rz > -4.2) outOfBounds = true;
+          if (d.z > -4.8) out = true;
         } else if (cfg.camera === "passenger") {
-          if (rz > 14 || rx < carLaneX + 2.6) outOfBounds = true;
+          if (d.z > 12 || d.x < carLaneX + 2.6) out = true;
         } else {
-          if (rz > 10 || (Math.abs(rx - carLaneX) < 1.6 && rz > -2.8 && rz < 2.8)) {
-            outOfBounds = true;
+          if (d.z > 6.5 || (Math.abs(d.x - carLaneX) < 1.5 && d.z > -2.5 && d.z < 2.5 && d.y < 2.2)) {
+            out = true;
           }
         }
-
-        if (outOfBounds) {
-          placeRainDrop(rp, r, false);
-        } else {
-          rp.setY(r, ry);
-          rp.setZ(r, rz);
-        }
+        if (out) spawnDrop(r, false);
+        writeDropToBuffer(r);
       }
-      rp.needsUpdate = true;
+      rainGeo.attributes.position.needsUpdate = true;
     }
 
     renderer.render(scene, camera);
