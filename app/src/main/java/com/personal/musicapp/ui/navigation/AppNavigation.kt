@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -57,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -259,11 +264,17 @@ fun AppNavigation(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Main Tab Area with smooth iOS-style crossfade + subtle horizontal slide
+        // Main Tab Area with smooth iOS-style directional slide + fade
+        val tabEnterOffsetPx = with(density) { 48.dp.roundToPx() }
+        val tabExitOffsetPx = with(density) { 36.dp.roundToPx() }
         AnimatedContent(
             targetState = currentTab,
             transitionSpec = {
-                MotionTokens.tabTransition(forward = targetState.ordinal >= initialState.ordinal)
+                MotionTokens.tabTransition(
+                    forward = targetState.ordinal >= initialState.ordinal,
+                    enterOffsetPx = tabEnterOffsetPx,
+                    exitOffsetPx = tabExitOffsetPx
+                )
             },
             label = "mainTabContent",
             modifier = Modifier
@@ -741,8 +752,8 @@ fun AppNavigation(
 }
 
 /**
- * Centered iOS Floating Pill Navigation Dock (6 clean tabs, animated active pill,
- * lightweight frosted translucent surface + 1.dp hairline border + soft shadow).
+ * Centered iOS Floating Pill Navigation Dock with a single spring-sliding pill indicator
+ * measured via BoxWithConstraints across the 6 slots.
  */
 @Composable
 private fun FloatingPillDock(
@@ -756,6 +767,16 @@ private fun FloatingPillDock(
     } else {
         MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.93f)
     }
+    val indicatorColor by animateColorAsState(
+        targetValue = if (isLight) {
+            Color(0xFF14161F)
+        } else {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+        },
+        animationSpec = tween(200),
+        label = "dockIndicatorColor"
+    )
+    val destinations = AppDestination.entries
 
     Surface(
         shape = dockShape,
@@ -769,77 +790,102 @@ private fun FloatingPillDock(
             .fillMaxWidth()
             .padding(horizontal = 14.dp)
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 8.dp, vertical = 7.dp)
         ) {
-            AppDestination.entries.forEach { dest ->
-                val selected = currentTab == dest
-                val interactionSource = remember { MutableInteractionSource() }
-                val activePillBg by animateColorAsState(
-                    targetValue = when {
-                        selected && isLight -> Color(0xFF14161F)
-                        selected && !isLight -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                        else -> Color.Transparent
-                    },
-                    animationSpec = tween(200),
-                    label = "dockPillBg"
-                )
-                val iconTint by animateColorAsState(
-                    targetValue = when {
-                        selected && isLight -> Color.White
-                        selected && !isLight -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = tween(200),
-                    label = "dockIconTint"
-                )
+            val slotWidth = maxWidth / destinations.size
+            val pillWidth = (slotWidth - 4.dp).coerceIn(36.dp, 46.dp)
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * currentTab.ordinal + (slotWidth - pillWidth) / 2,
+                animationSpec = MotionTokens.DockIndicatorSpring,
+                label = "dockSlidingPillOffset"
+            )
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(1f)
-                        .iosPressScale(interactionSource, pressedScale = 0.92f)
-                        .clip(RoundedCornerShape(22.dp))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { onSelectTab(dest) }
-                        )
-                        .padding(vertical = 2.dp)
-                ) {
-                    Box(
+            // Single sliding pill indicator gliding behind the 6 tab icons
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .offset(x = indicatorOffset)
+                    .size(width = pillWidth, height = 30.dp)
+                    .clip(CircleShape)
+                    .background(indicatorColor)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                destinations.forEach { dest ->
+                    val selected = currentTab == dest
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1.0f,
+                        animationSpec = MotionTokens.MicroSpring,
+                        label = "dockIconScale"
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = when {
+                            selected && isLight -> Color.White
+                            selected && !isLight -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(190),
+                        label = "dockIconTint"
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = when {
+                            selected && isLight -> Color(0xFF14161F)
+                            selected && !isLight -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(190),
+                        label = "dockLabelColor"
+                    )
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .size(width = 42.dp, height = 30.dp)
-                            .clip(CircleShape)
-                            .background(activePillBg),
-                        contentAlignment = Alignment.Center
+                            .weight(1f)
+                            .iosPressScale(interactionSource, pressedScale = 0.92f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelectTab(dest) }
+                            )
+                            .padding(vertical = 2.dp)
                     ) {
-                        Icon(
-                            imageVector = dest.icon,
-                            contentDescription = dest.label,
-                            tint = iconTint,
-                            modifier = Modifier.size(20.dp)
+                        Box(
+                            modifier = Modifier.size(width = pillWidth, height = 30.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = dest.icon,
+                                contentDescription = dest.label,
+                                tint = iconTint,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = dest.label,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = labelColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = dest.label,
-                        fontSize = 9.5.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) {
-                            if (isLight) Color(0xFF14161F) else MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
                 }
             }
         }
