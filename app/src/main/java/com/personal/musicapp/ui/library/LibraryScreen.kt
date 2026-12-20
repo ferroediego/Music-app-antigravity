@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Clear
@@ -53,8 +54,10 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -86,16 +89,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personal.musicapp.data.model.MoodCategory
+import com.personal.musicapp.data.model.SmartPlaylistDefinition
+import com.personal.musicapp.data.model.SmartPlaylistWithTracks
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.data.model.TrackSortOrder
 import com.personal.musicapp.ui.LibraryUiState
 import com.personal.musicapp.ui.PlaylistWithTracks
 import com.personal.musicapp.ui.components.ArtworkImage
+import com.personal.musicapp.ui.components.BentoCard
 import com.personal.musicapp.ui.components.MultiSelectActionBar
 import com.personal.musicapp.ui.components.formatDuration
 
@@ -130,6 +137,11 @@ fun LibraryScreen(
     onRenamePlaylist: (Long, String) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
     onRemoveTrackFromPlaylist: (Long, Long) -> Unit,
+    onSaveSmartPlaylist: (SmartPlaylistDefinition) -> Unit = {},
+    onDeleteSmartPlaylist: (String) -> Unit = {},
+    onToggleHideSmartPlaylist: (String) -> Unit = {},
+    onRestoreDefaultSmartPlaylists: () -> Unit = {},
+    currentUserMood: MoodCategory? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(LibraryTab.TRACKS) }
@@ -140,10 +152,13 @@ fun LibraryScreen(
     var selectedAlbumId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedArtistName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedSmartPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Dialog & Sheet states
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var playlistPendingRename by remember { mutableStateOf<PlaylistWithTracks?>(null) }
+    var showSmartEditor by remember { mutableStateOf(false) }
+    var editingSmartPlaylist by remember { mutableStateOf<SmartPlaylistDefinition?>(null) }
     var showSortSheet by remember { mutableStateOf(false) }
 
     // Multi-select state for TRACKS tab
@@ -613,62 +628,202 @@ fun LibraryScreen(
             }
 
             LibraryTab.PLAYLISTS -> {
+                val activeSmart = libraryState.smartPlaylists.firstOrNull { it.definition.id == selectedSmartPlaylistId }
                 val activePlaylist = libraryState.playlists.firstOrNull { it.playlist.id == selectedPlaylistId }
-                if (activePlaylist != null) {
-                    DrillDownTrackList(
-                        title = activePlaylist.playlist.name,
-                        subtitle = "${activePlaylist.tracks.size} faixas na playlist",
-                        tracks = activePlaylist.tracks,
-                        currentTrackId = currentTrackId,
-                        favoriteIds = libraryState.favoriteIds,
-                        trackMoods = libraryState.trackMoods,
-                        onBack = { selectedPlaylistId = null },
-                        onOpenSort = { showSortSheet = true },
-                        onPlayQueue = onPlayQueue,
-                        onToggleFavorite = onToggleFavorite,
-                        onOpenTrackInfo = onOpenTrackInfo,
-                        onOpenMoodTagger = onOpenMoodTagger,
-                        onAddToPlaylist = onOpenAddToPlaylist,
-                        onBatchAddToPlaylist = onBatchAddToPlaylist,
-                        onBatchTagMood = onBatchTagMood,
-                        onBatchAddToQueue = onBatchAddToQueue,
-                        onBatchMarkFavorites = onBatchMarkFavorites,
-                        onRemoveFromCurrentPlaylist = { track ->
-                            onRemoveTrackFromPlaylist(activePlaylist.playlist.id, track.id)
-                        }
-                    )
-                } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            FilledTonalButton(onClick = { showCreatePlaylistDialog = true }) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Nova playlist")
-                            }
-                        }
+                when {
+                    activeSmart != null -> {
+                        val countLabel = if (activeSmart.tracks.size == 1) "1 música" else "${activeSmart.tracks.size} músicas"
+                        DrillDownTrackList(
+                            title = activeSmart.definition.name,
+                            subtitle = "$countLabel · ${activeSmart.definition.rule.summarize(currentUserMood?.label)}",
+                            tracks = activeSmart.tracks,
+                            currentTrackId = currentTrackId,
+                            favoriteIds = libraryState.favoriteIds,
+                            trackMoods = libraryState.trackMoods,
+                            onBack = { selectedSmartPlaylistId = null },
+                            onOpenSort = { showSortSheet = true },
+                            onPlayQueue = onPlayQueue,
+                            onToggleFavorite = onToggleFavorite,
+                            onOpenTrackInfo = onOpenTrackInfo,
+                            onOpenMoodTagger = onOpenMoodTagger,
+                            onAddToPlaylist = onOpenAddToPlaylist,
+                            onBatchAddToPlaylist = onBatchAddToPlaylist,
+                            onBatchTagMood = onBatchTagMood,
+                            onBatchAddToQueue = onBatchAddToQueue,
+                            onBatchMarkFavorites = onBatchMarkFavorites,
+                            onRemoveFromCurrentPlaylist = null
+                        )
+                    }
 
-                        if (libraryState.playlists.isEmpty()) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Crie sua primeira playlist offline.",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                    activePlaylist != null -> {
+                        val countLabel = if (activePlaylist.tracks.size == 1) "1 música" else "${activePlaylist.tracks.size} músicas"
+                        DrillDownTrackList(
+                            title = activePlaylist.playlist.name,
+                            subtitle = "$countLabel na playlist",
+                            tracks = activePlaylist.tracks,
+                            currentTrackId = currentTrackId,
+                            favoriteIds = libraryState.favoriteIds,
+                            trackMoods = libraryState.trackMoods,
+                            onBack = { selectedPlaylistId = null },
+                            onOpenSort = { showSortSheet = true },
+                            onPlayQueue = onPlayQueue,
+                            onToggleFavorite = onToggleFavorite,
+                            onOpenTrackInfo = onOpenTrackInfo,
+                            onOpenMoodTagger = onOpenMoodTagger,
+                            onAddToPlaylist = onOpenAddToPlaylist,
+                            onBatchAddToPlaylist = onBatchAddToPlaylist,
+                            onBatchTagMood = onBatchTagMood,
+                            onBatchAddToQueue = onBatchAddToQueue,
+                            onBatchMarkFavorites = onBatchMarkFavorites,
+                            onRemoveFromCurrentPlaylist = { track ->
+                                onRemoveTrackFromPlaylist(activePlaylist.playlist.id, track.id)
                             }
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(libraryState.playlists, key = { it.playlist.id }) { item ->
+                        )
+                    }
+
+                    else -> {
+                        val visibleSmart = libraryState.smartPlaylists.filter { !it.definition.isHidden }
+                        val hasHiddenBuiltIn = libraryState.smartPlaylists.any { it.definition.isBuiltIn && it.definition.isHidden }
+
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            // 1. Smart Playlists Pastel BentoCard
+                            item(key = "smart_playlists_card") {
+                                BentoCard(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                                    contentPadding = 14.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = "Playlists Inteligentes",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        FilledTonalButton(
+                                            onClick = {
+                                                editingSmartPlaylist = null
+                                                showSmartEditor = true
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Inteligente", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                        }
+                                    }
+
+                                    if (hasHiddenBuiltIn) {
+                                        Spacer(Modifier.height(6.dp))
+                                        TextButton(
+                                            onClick = onRestoreDefaultSmartPlaylists,
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Restaurar padrões", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+
+                                    if (visibleSmart.isEmpty()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = "Todas as playlists inteligentes estão ocultas. Toque em \"Restaurar padrões\" ou crie uma nova.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        Spacer(Modifier.height(8.dp))
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            visibleSmart.forEach { smart ->
+                                                SmartPlaylistRowItem(
+                                                    item = smart,
+                                                    currentMoodLabel = currentUserMood?.label,
+                                                    onOpen = { selectedSmartPlaylistId = smart.definition.id },
+                                                    onPlay = {
+                                                        if (smart.tracks.isNotEmpty()) {
+                                                            onPlayQueue(smart.tracks, 0)
+                                                        }
+                                                    },
+                                                    onEdit = {
+                                                        editingSmartPlaylist = smart.definition
+                                                        showSmartEditor = true
+                                                    },
+                                                    onHideOrDelete = {
+                                                        if (smart.definition.isBuiltIn) {
+                                                            onToggleHideSmartPlaylist(smart.definition.id)
+                                                        } else {
+                                                            onDeleteSmartPlaylist(smart.definition.id)
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2. Manual Playlists Header
+                            item(key = "manual_playlists_header") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Minhas Playlists",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    FilledTonalButton(
+                                        onClick = { showCreatePlaylistDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Nova playlist", maxLines = 1)
+                                    }
+                                }
+                            }
+
+                            if (libraryState.playlists.isEmpty()) {
+                                item(key = "manual_playlists_empty") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 24.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Crie sua primeira playlist offline.",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(libraryState.playlists, key = { "manual_${it.playlist.id}" }) { item ->
                                     PlaylistRowItem(
                                         item = item,
                                         onOpen = { selectedPlaylistId = item.playlist.id },
@@ -748,6 +903,21 @@ fun LibraryScreen(
                 Spacer(Modifier.height(10.dp))
             }
         }
+    }
+
+    if (showSmartEditor) {
+        SmartPlaylistEditorDialog(
+            initial = editingSmartPlaylist,
+            onSave = { updated ->
+                onSaveSmartPlaylist(updated)
+                showSmartEditor = false
+                editingSmartPlaylist = null
+            },
+            onDismiss = {
+                showSmartEditor = false
+                editingSmartPlaylist = null
+            }
+        )
     }
 
     if (showCreatePlaylistDialog) {
@@ -1344,4 +1514,115 @@ fun AddToPlaylistDialog(
             }
         }
     )
+}
+
+@Composable
+private fun SmartPlaylistRowItem(
+    item: SmartPlaylistWithTracks,
+    currentMoodLabel: String?,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+    onEdit: () -> Unit,
+    onHideOrDelete: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val countLabel = if (item.tracks.size == 1) "1 música" else "${item.tracks.size} músicas"
+    val accentColor = Color(item.definition.accentArgb)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpen)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accentColor.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.definition.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$countLabel · ${item.definition.rule.summarize(currentMoodLabel)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onPlay,
+                enabled = item.tracks.isNotEmpty(),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = "Tocar ${item.definition.name}",
+                    tint = if (item.tracks.isNotEmpty()) accentColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                )
+            }
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Opções",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Editar regra") },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onEdit()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (item.definition.isBuiltIn) "Ocultar" else "Excluir") },
+                        leadingIcon = {
+                            Icon(
+                                if (item.definition.isBuiltIn) Icons.Rounded.VisibilityOff else Icons.Rounded.DeleteOutline,
+                                contentDescription = null
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onHideOrDelete()
+                        }
+                    )
+                }
+            }
+        }
+    }
 }

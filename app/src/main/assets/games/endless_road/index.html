@@ -1075,10 +1075,10 @@
       rx = carLaneX + 2.8 + Math.random() * 20;
       rz = -34 + Math.random() * 44;
     } else {
-      // 3rd person: wide box around & ahead of rear camera, excluding car cabin box
+      // 3rd person: wide symmetric box around the car so rain stays visible while orbiting
       do {
         rx = carLaneX + (Math.random() - 0.5) * 36;
-        rz = -38 + Math.random() * 44;
+        rz = -28 + Math.random() * 52;
       } while (Math.abs(rx - carLaneX) < 1.5 && rz > -2.5 && rz < 2.5 && ry < 2.2);
     }
     rainData[idx] = {
@@ -1717,7 +1717,7 @@
         } else if (cfg.camera === "passenger") {
           if (d.z > 12 || d.x < carLaneX + 2.6) out = true;
         } else {
-          if (d.z > 6.5 || (Math.abs(d.x - carLaneX) < 1.5 && d.z > -2.5 && d.z < 2.5 && d.y < 2.2)) {
+          if (d.z > 25 || (Math.abs(d.x - carLaneX) < 1.5 && d.z > -2.5 && d.z < 2.5 && d.y < 2.2)) {
             out = true;
           }
         }

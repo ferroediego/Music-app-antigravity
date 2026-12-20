@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Optional opt-in permission for reading local FFT spectrum in Android's Visualizer API (never records or uploads audio) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:name=".MusicApplication"
         android:allowBackup="true"

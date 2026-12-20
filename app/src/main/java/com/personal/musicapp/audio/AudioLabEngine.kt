@@ -102,6 +102,9 @@ class AudioLabEngine(context: Context) {
     private val _state = MutableStateFlow(DspUiState())
     val state: StateFlow<DspUiState> = _state.asStateFlow()
 
+    private val _audioSessionId = MutableStateFlow(C.AUDIO_SESSION_ID_UNSET)
+    val audioSessionId: StateFlow<Int> = _audioSessionId.asStateFlow()
+
     private val playerListener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId != 0) {
@@ -497,6 +500,7 @@ class AudioLabEngine(context: Context) {
         }
         releaseNativeEffects()
         currentAudioSessionId = sessionId
+        _audioSessionId.value = sessionId
 
         var eqOk = false
         val bands = mutableListOf<EqBandState>()
@@ -579,6 +583,7 @@ class AudioLabEngine(context: Context) {
         equalizer = null
         presetReverb = null
         currentAudioSessionId = C.AUDIO_SESSION_ID_UNSET
+        _audioSessionId.value = C.AUDIO_SESSION_ID_UNSET
     }
 
     private fun runOnMain(block: () -> Unit) {

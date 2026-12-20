@@ -10,7 +10,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.personal.musicapp.data.backup.TrackRelinker
+import com.personal.musicapp.data.model.DefaultSmartPlaylists
 import com.personal.musicapp.data.model.GameHighScoresCodec
+import com.personal.musicapp.data.model.SmartPlaylistCodec
+import com.personal.musicapp.data.model.SmartPlaylistDefinition
 import com.personal.musicapp.data.model.TrackSortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -29,6 +33,13 @@ enum class GameQualityMode(val label: String) {
     BALANCED("Equilibrada")
 }
 
+enum class VisualizerStyle(val label: String) {
+    OFF("Desligado"),
+    BARS("Barras"),
+    RING("Anel"),
+    WAVE("Onda")
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.AMOLED,
     val useDynamicAlbumColors: Boolean = true,
@@ -44,7 +55,10 @@ data class UserPreferences(
     val trackSortOrder: TrackSortOrder = TrackSortOrder.NAME_ASC,
     val ambientMasterVolume: Float = 1.0f,
     val lockScreenPickerEnabled: Boolean = false,
-    val lockScreenAutoOpenOnScreenOn: Boolean = false
+    val lockScreenAutoOpenOnScreenOn: Boolean = false,
+    val visualizerStyle: VisualizerStyle = VisualizerStyle.BARS,
+    val visualizerReactiveAudio: Boolean = false,
+    val smartPlaylists: List<SmartPlaylistDefinition> = DefaultSmartPlaylists.all()
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -66,6 +80,9 @@ class UserPreferencesRepository(private val context: Context) {
         val AMBIENT_MASTER_VOLUME = floatPreferencesKey("ambient_master_volume")
         val LOCK_SCREEN_PICKER_ENABLED = booleanPreferencesKey("lock_screen_picker_enabled")
         val LOCK_SCREEN_AUTO_OPEN = booleanPreferencesKey("lock_screen_auto_open")
+        val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
+        val VISUALIZER_REACTIVE_AUDIO = booleanPreferencesKey("visualizer_reactive_audio")
+        val SMART_PLAYLISTS_JSON = stringPreferencesKey("smart_playlists_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -77,6 +94,9 @@ class UserPreferencesRepository(private val context: Context) {
 
         val sortName = prefs[Keys.TRACK_SORT_ORDER] ?: TrackSortOrder.NAME_ASC.name
         val sortOrder = runCatching { TrackSortOrder.valueOf(sortName) }.getOrDefault(TrackSortOrder.NAME_ASC)
+
+        val visName = prefs[Keys.VISUALIZER_STYLE] ?: VisualizerStyle.BARS.name
+        val visStyle = runCatching { VisualizerStyle.valueOf(visName) }.getOrDefault(VisualizerStyle.BARS)
 
         val legacyCrossfade = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 10)
         val fadeOut = (prefs[Keys.FADE_OUT_SECONDS] ?: legacyCrossfade).coerceIn(0, 10)
@@ -97,7 +117,10 @@ class UserPreferencesRepository(private val context: Context) {
             trackSortOrder = sortOrder,
             ambientMasterVolume = (prefs[Keys.AMBIENT_MASTER_VOLUME] ?: 1.0f).coerceIn(0f, 1.5f),
             lockScreenPickerEnabled = prefs[Keys.LOCK_SCREEN_PICKER_ENABLED] ?: false,
-            lockScreenAutoOpenOnScreenOn = prefs[Keys.LOCK_SCREEN_AUTO_OPEN] ?: false
+            lockScreenAutoOpenOnScreenOn = prefs[Keys.LOCK_SCREEN_AUTO_OPEN] ?: false,
+            visualizerStyle = visStyle,
+            visualizerReactiveAudio = prefs[Keys.VISUALIZER_REACTIVE_AUDIO] ?: false,
+            smartPlaylists = SmartPlaylistCodec.decode(prefs[Keys.SMART_PLAYLISTS_JSON])
         )
     }
 
@@ -168,6 +191,20 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.LOCK_SCREEN_AUTO_OPEN] = enabled }
     }
 
+    suspend fun setVisualizerStyle(style: VisualizerStyle) {
+        context.dataStore.edit { it[Keys.VISUALIZER_STYLE] = style.name }
+    }
+
+    suspend fun setVisualizerReactiveAudio(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.VISUALIZER_REACTIVE_AUDIO] = enabled }
+    }
+
+    suspend fun saveSmartPlaylists(list: List<SmartPlaylistDefinition>) {
+        context.dataStore.edit {
+            it[Keys.SMART_PLAYLISTS_JSON] = SmartPlaylistCodec.encode(list)
+        }
+    }
+
     suspend fun saveGameHighScore(gameId: String, score: Int) {
         val cleanId = gameId.trim()
         if (cleanId.isEmpty() || score < 0) return
@@ -177,6 +214,48 @@ class UserPreferencesRepository(private val context: Context) {
             if (score > prev) {
                 currentMap[cleanId] = score
                 prefs[Keys.GAME_HIGH_SCORES] = GameHighScoresCodec.encode(currentMap)
+            }
+        }
+    }
+
+    /**
+     * Applies restored backup preferences atomically while always preserving the device-local
+     * SAF lyrics folder URI.
+     */
+    suspend fun applyRestoredPreferences(
+        restored: UserPreferences,
+        incomingSmartPlaylists: List<SmartPlaylistDefinition>,
+        incomingHighScores: Map<String, Int>,
+        replace: Boolean
+    ) {
+        context.dataStore.edit { prefs ->
+            if (replace) {
+                prefs[Keys.THEME_MODE] = restored.themeMode.name
+                prefs[Keys.DYNAMIC_ALBUM_COLORS] = restored.useDynamicAlbumColors
+                prefs[Keys.ACCENT_COLOR_ARGB] = restored.accentColorArgb
+                prefs[Keys.DAILY_CHECKIN_ENABLED] = restored.dailyCheckInEnabled
+                prefs[Keys.GAME_TARGET_FPS] = restored.gameTargetFps.coerceIn(30, 60)
+                prefs[Keys.GAME_QUALITY_MODE] = restored.gameQualityMode.name
+                prefs[Keys.FADE_OUT_SECONDS] = restored.fadeOutSeconds.coerceIn(0, 10)
+                prefs[Keys.FADE_IN_SECONDS] = restored.fadeInSeconds.coerceIn(0, 10)
+                prefs[Keys.TRACK_SORT_ORDER] = restored.trackSortOrder.name
+                prefs[Keys.AMBIENT_MASTER_VOLUME] = restored.ambientMasterVolume.coerceIn(0f, 1.5f)
+                prefs[Keys.LOCK_SCREEN_PICKER_ENABLED] = restored.lockScreenPickerEnabled
+                prefs[Keys.LOCK_SCREEN_AUTO_OPEN] =
+                    restored.lockScreenPickerEnabled && restored.lockScreenAutoOpenOnScreenOn
+                prefs[Keys.VISUALIZER_STYLE] = restored.visualizerStyle.name
+                prefs[Keys.VISUALIZER_REACTIVE_AUDIO] = restored.visualizerReactiveAudio
+                prefs[Keys.GAME_HIGH_SCORES] = GameHighScoresCodec.encode(incomingHighScores)
+                prefs[Keys.SMART_PLAYLISTS_JSON] = SmartPlaylistCodec.encode(incomingSmartPlaylists)
+            } else {
+                // Safe MERGE mode: keep current device UI/perf settings unless absent, merge scores & smart playlists
+                val existingScores = GameHighScoresCodec.decode(prefs[Keys.GAME_HIGH_SCORES])
+                val mergedScores = TrackRelinker.mergeHighScores(existingScores, incomingHighScores)
+                prefs[Keys.GAME_HIGH_SCORES] = GameHighScoresCodec.encode(mergedScores)
+
+                val existingSmart = SmartPlaylistCodec.decode(prefs[Keys.SMART_PLAYLISTS_JSON])
+                val mergedSmart = TrackRelinker.mergeSmartPlaylists(existingSmart, incomingSmartPlaylists)
+                prefs[Keys.SMART_PLAYLISTS_JSON] = SmartPlaylistCodec.encode(mergedSmart)
             }
         }
     }

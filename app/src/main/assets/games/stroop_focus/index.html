@@ -58,7 +58,13 @@
     transition: transform 0.10s ease;
   }
   #feedback-chip {
-    font-size: 12px; font-weight: 700; min-height: 18px;
+    font-size: 12px; font-weight: 700; min-height: 24px;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 2px 10px; border-radius: 999px;
+  }
+  .fb-dot {
+    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.45); flex-shrink: 0;
   }
   .choices {
     width: 100%; max-width: 360px;
@@ -129,7 +135,6 @@
   <div class="stage-card" id="stage-card">
     <div class="prompt">Toque na cor da tinta</div>
     <div id="word-display">AZUL</div>
-    <div id="feedback-chip"></div>
 
     <div id="summary">
       <div class="sum-title">Tempo esgotado!</div>
@@ -138,6 +143,8 @@
       <div class="sum-meta" id="sum-best" style="color:#FBBF24;display:none;">★ Novo recorde!</div>
     </div>
   </div>
+
+  <div id="feedback-chip"></div>
 
   <div class="choices" id="choices"></div>
 
@@ -262,8 +269,8 @@
     if (nextInk === currentInkIdx) nextInk = (nextInk + 1 + Math.floor(Math.random() * (COLORS.length - 1))) % COLORS.length;
     currentInkIdx = nextInk;
 
-    // 82% incongruent (classic Stroop challenge!)
-    if (Math.random() < 0.82) {
+    // 85% incongruent (~15% congruent for crisp Stroop challenge)
+    if (Math.random() < 0.85) {
       currentWordIdx = (currentInkIdx + 1 + Math.floor(Math.random() * (COLORS.length - 1))) % COLORS.length;
     } else {
       currentWordIdx = currentInkIdx;
@@ -280,6 +287,26 @@
     timerFill.style.background = (mode === "timed" && timeLeft < 10) ? "#EF4444" : accent;
   }
 
+  function setFeedbackText(text, color) {
+    feedbackEl.textContent = text;
+    feedbackEl.style.color = color || "";
+    feedbackEl.style.background = "transparent";
+  }
+
+  function setWrongFeedback(prevColorObj) {
+    while (feedbackEl.firstChild) feedbackEl.removeChild(feedbackEl.firstChild);
+    var prefix = document.createTextNode("Anterior: tinta era ");
+    var dot = document.createElement("span");
+    dot.className = "fb-dot";
+    dot.style.background = isDark ? prevColorObj.hex : prevColorObj.lightHex;
+    var label = document.createTextNode(prevColorObj.label);
+    feedbackEl.appendChild(prefix);
+    feedbackEl.appendChild(dot);
+    feedbackEl.appendChild(label);
+    feedbackEl.style.color = isDark ? "#FCA5A5" : "#DC2626";
+    feedbackEl.style.background = isDark ? "rgba(239,68,68,0.14)" : "rgba(220,38,38,0.10)";
+  }
+
   function resetRound() {
     hits = 0;
     attempts = 0;
@@ -289,7 +316,7 @@
     newRecordThisRound = false;
     running = false;
     finished = false;
-    feedbackEl.textContent = "";
+    setFeedbackText("", "");
     summaryEl.className = "";
     stageCard.style.borderColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(15,23,42,0.08)";
     pickNextStimulus();
@@ -309,15 +336,13 @@
         bestHits = bridge.saveHighScore("stroop_focus", hits);
         newRecordThisRound = true;
       }
-      feedbackEl.textContent = combo >= 3 ? ("Combo " + combo + "×! ✓") : "Correto! ✓";
-      feedbackEl.style.color = isDark ? "#34D399" : "#059669";
+      setFeedbackText(combo >= 3 ? ("Combo " + combo + "×! ✓") : "Correto! ✓", isDark ? "#34D399" : "#059669");
       stageCard.style.borderColor = isDark ? "rgba(52,211,153,0.55)" : "rgba(5,150,105,0.45)";
       wordEl.style.transform = "scale(1.06)";
       bridge.playSoftTone(560 + Math.min(260, combo * 26), 80, 0.032);
     } else {
       combo = 0;
-      feedbackEl.textContent = "A tinta era " + COLORS[currentInkIdx].label;
-      feedbackEl.style.color = isDark ? "#FCA5A5" : "#DC2626";
+      setWrongFeedback(COLORS[currentInkIdx]);
       stageCard.style.borderColor = isDark ? "rgba(239,68,68,0.55)" : "rgba(220,38,38,0.45)";
       wordEl.style.transform = "scale(0.94)";
       bridge.playSoftTone(210, 110, 0.032);

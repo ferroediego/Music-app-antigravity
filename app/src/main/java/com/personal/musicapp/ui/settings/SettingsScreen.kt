@@ -24,15 +24,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,11 +51,13 @@ import androidx.compose.ui.unit.dp
 import com.personal.musicapp.data.prefs.GameQualityMode
 import com.personal.musicapp.data.prefs.ThemeMode
 import com.personal.musicapp.data.prefs.UserPreferences
+import com.personal.musicapp.data.prefs.VisualizerStyle
 import com.personal.musicapp.ui.theme.PresetAccents
 
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
+    hasRecordAudioPermission: Boolean = false,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleDynamicColors: (Boolean) -> Unit,
     onSelectAccentColor: (Long) -> Unit,
@@ -55,10 +66,16 @@ fun SettingsScreen(
     onToggleLockScreenAutoOpen: (Boolean) -> Unit,
     onSelectGameFps: (Int) -> Unit,
     onSelectGameQuality: (GameQualityMode) -> Unit,
+    onSelectVisualizerStyle: (VisualizerStyle) -> Unit = {},
+    onToggleVisualizerReactiveAudio: (Boolean) -> Unit = {},
+    onRequestRecordAudioPermission: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     onPickLyricsFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var showMicRationale by remember { mutableStateOf(false) }
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -338,7 +355,107 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Offline Lyrics SAF Helper
+        // 5. Audio Visualizer
+        item {
+            SettingsCard(title = "Visualizador de Áudio") {
+                Text(
+                    text = "Estilo no Player",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "Canvas leve com 30/60 FPS e pausa automática em segundo plano.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VisualizerStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = preferences.visualizerStyle == style,
+                            onClick = { onSelectVisualizerStyle(style) },
+                            label = { Text(style.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "Espectro reativo real (FFT)",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = if (preferences.visualizerReactiveAudio && hasRecordAudioPermission) {
+                                "Ativo via AudioFX Visualizer local. Cai para animação rítmica suave se o dispositivo/Bluetooth bloquear."
+                            } else {
+                                "Por padrão usa animação rítmica suave sem pedir permissão. Ative para reagir ao áudio real (nada é gravado)."
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.visualizerReactiveAudio && hasRecordAudioPermission,
+                        onCheckedChange = { enable ->
+                            if (!enable) {
+                                onToggleVisualizerReactiveAudio(false)
+                            } else if (hasRecordAudioPermission) {
+                                onToggleVisualizerReactiveAudio(true)
+                            } else {
+                                showMicRationale = true
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // 6. Data & Offline JSON Backup
+        item {
+            SettingsCard(title = "Dados e Backup") {
+                Text(
+                    text = "Exporte ou restaure um arquivo .json 100% offline com suas playlists manuais e inteligentes, favoritas, histórico, humores, presets DSP, timelines de velocidade, tags locais, recordes dos jogos e ajustes.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = onExportBackup,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Exportar", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onImportBackup,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Restaurar", maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        // 7. Offline Lyrics SAF Helper
         item {
             SettingsCard(title = "Letras Offline (.lrc)") {
                 Text(
@@ -365,16 +482,45 @@ fun SettingsScreen(
         item {
             SettingsCard(title = "Sobre a Build") {
                 Text(
-                    text = "Pulse Music · Fase 4 Completa",
+                    text = "Pulse Music · v1.0.0 (Versão Final)",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Media3 ExoPlayer + DSP/8D + Exportação Offline + Timeline + Estúdio de Remix + Widgets + Tela de Bloqueio + Experiências 3D & Mini-Jogos Offline · Android 14 (API 34).",
+                    text = "Media3 ExoPlayer + DSP/8D + Visualizador Reativo + Playlists Inteligentes + Backup Offline (.json) + Exportação Offline + Timeline + Estúdio de Remix + Widgets + Tela de Bloqueio + 9 Experiências & Jogos Offline · Android 14 (API 34).",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
+
+    if (showMicRationale) {
+        AlertDialog(
+            onDismissRequest = { showMicRationale = false },
+            title = { Text("Permissão para espectro real") },
+            text = {
+                Text(
+                    "O Android exige a permissão RECORD_AUDIO apenas para ler o espectro de frequências " +
+                        "da música tocando neste player via AudioFX Visualizer. Nada é gravado, salvo ou enviado. " +
+                        "Se preferir negar, o modo rítmico suave continuará funcionando normalmente."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMicRationale = false
+                        onRequestRecordAudioPermission()
+                    }
+                ) {
+                    Text("Permitir")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMicRationale = false }) {
+                    Text("Agora não")
+                }
+            }
+        )
     }
 }
 

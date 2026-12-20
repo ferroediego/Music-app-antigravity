@@ -154,7 +154,30 @@
   var nextTarget = 1;
   var elapsed = 0;
   var state = "ready"; // ready | running | finished
-  var bestPoints = bridge.loadHighScore("schulte_grid");
+  var BEST_KEY_4 = "pulse_schulte_best_4";
+  var BEST_KEY_5 = "pulse_schulte_best_5";
+  function loadSizeBest(size) {
+    try {
+      var raw = localStorage.getItem(size === 4 ? BEST_KEY_4 : BEST_KEY_5);
+      if (!raw) return { points: 0, timeSec: 0 };
+      var parsed = JSON.parse(raw);
+      return {
+        points: Math.max(0, Number(parsed && parsed.points) || 0),
+        timeSec: Math.max(0, Number(parsed && parsed.timeSec) || 0)
+      };
+    } catch (_) {
+      return { points: 0, timeSec: 0 };
+    }
+  }
+  function saveSizeBest(size, points, timeSec) {
+    var rec = { points: points, timeSec: timeSec };
+    try {
+      localStorage.setItem(size === 4 ? BEST_KEY_4 : BEST_KEY_5, JSON.stringify(rec));
+    } catch (_) {}
+    return rec;
+  }
+  var bestBySize = { 4: loadSizeBest(4), 5: loadSizeBest(5) };
+  var bestPoints = bestBySize[gridSize].points;
   var cells = [];
 
   function shuffleArray(arr) {
@@ -202,9 +225,11 @@
   }
 
   function updateHud() {
+    var rec = bestBySize[gridSize] || { points: 0, timeSec: 0 };
+    bestPoints = rec.points;
     nextEl.textContent = state === "finished" ? "✓" : String(nextTarget);
     timeEl.textContent = elapsed.toFixed(1) + "s";
-    bestEl.textContent = String(bestPoints);
+    bestEl.textContent = rec.points > 0 ? String(rec.points) : "0";
   }
 
   function buildGrid() {
@@ -257,12 +282,16 @@
         state = "finished";
         var finalSec = Math.max(1, elapsed);
         var points = Math.max(10, Math.round(10000 / finalSec));
-        var isNewBest = points > bestPoints;
+        var hubPoints = gridSize === 5 ? Math.round(points * 2.0) : points;
+        var prevSizeBest = bestBySize[gridSize] ? bestBySize[gridSize].points : 0;
+        var isNewBest = points > prevSizeBest;
         if (isNewBest) {
-          bestPoints = bridge.saveHighScore("schulte_grid", points);
+          bestBySize[gridSize] = saveSizeBest(gridSize, points, elapsed);
+          bestPoints = points;
         }
+        bridge.saveHighScore("schulte_grid", hubPoints);
         resTimeEl.textContent = elapsed.toFixed(2) + "s";
-        resPointsEl.textContent = points + " pontos (" + gridSize + "×" + gridSize + ")";
+        resPointsEl.textContent = points + " pts (" + gridSize + "×" + gridSize + (gridSize === 5 ? " · Hub: " + hubPoints : "") + ")";
         resRecordEl.style.display = isNewBest ? "block" : "none";
         resRecordEl.style.color = "#FBBF24";
         overlayEl.className = "visible";
@@ -299,7 +328,8 @@
   bridge.onState(function (s) {
     accent = s.accentColorHex || "#3B82F6";
     isDark = s.isDarkTheme !== false;
-    bestPoints = Math.max(bestPoints, bridge.loadHighScore("schulte_grid"));
+    bestBySize[4] = loadSizeBest(4);
+    bestBySize[5] = loadSizeBest(5);
     applyTheme();
     updateHud();
   });

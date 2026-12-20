@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -74,6 +75,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -107,6 +109,7 @@ import com.personal.musicapp.audio.SleepTimerState
 import com.personal.musicapp.data.model.LrcLine
 import com.personal.musicapp.data.model.MoodCategory
 import com.personal.musicapp.data.model.Track
+import com.personal.musicapp.data.prefs.VisualizerStyle
 import com.personal.musicapp.data.scanner.LrcParser
 import com.personal.musicapp.ui.components.ArtworkImage
 import com.personal.musicapp.ui.components.formatDuration
@@ -130,6 +133,15 @@ fun PlayerScreen(
     hasActiveDsp: Boolean,
     hasSpeedAutomation: Boolean,
     hasLyricsFolderPermission: Boolean,
+    visualizerStyle: VisualizerStyle = VisualizerStyle.BARS,
+    visualizerReactiveAudio: Boolean = false,
+    hasRecordAudioPermission: Boolean = false,
+    audioSessionId: Int = -1,
+    playbackSpeed: Float = 1f,
+    targetFps: Int = 60,
+    onSelectVisualizerStyle: (VisualizerStyle) -> Unit = {},
+    onToggleVisualizerReactiveAudio: (Boolean) -> Unit = {},
+    onRequestRecordAudioPermission: () -> Unit = {},
     onCollapse: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -162,6 +174,24 @@ fun PlayerScreen(
     var showAudioOutputSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showLoopBar by rememberSaveable { mutableStateOf(false) }
+    var showVisualizerSheet by remember { mutableStateOf(false) }
+    var showFullScreenVisualizer by remember { mutableStateOf(false) }
+    var showMicPermissionRationale by remember { mutableStateOf(false) }
+
+    val effectiveVisualizerStyle = if (showFullScreenVisualizer && visualizerStyle == VisualizerStyle.OFF) {
+        VisualizerStyle.BARS
+    } else {
+        visualizerStyle
+    }
+    val visualizerBands = rememberVisualizerBands(
+        style = effectiveVisualizerStyle,
+        reactiveAudioEnabled = visualizerReactiveAudio,
+        hasRecordAudioPermission = hasRecordAudioPermission,
+        audioSessionId = audioSessionId,
+        isPlaying = playbackState.isPlaying,
+        playbackSpeed = playbackSpeed,
+        targetFps = targetFps
+    )
 
     var isSeeking by remember { mutableStateOf(false) }
     var sliderPosition by remember { mutableFloatStateOf(0f) }
@@ -371,17 +401,44 @@ fun PlayerScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                ArtworkImage(
-                                    uri = track.albumArtUri,
-                                    trackUri = track.uri,
-                                    thumbnailSizePx = 512,
-                                    contentDescription = track.album,
-                                    cornerRadius = 16.dp,
-                                    iconSize = 68.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.84f)
-                                        .aspectRatio(1f)
-                                )
+                                if (visualizerStyle == VisualizerStyle.RING) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.92f)
+                                            .aspectRatio(1f),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AudioVisualizerCanvas(
+                                            style = VisualizerStyle.RING,
+                                            bands = visualizerBands,
+                                            accentColor = animatedTint,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        ArtworkImage(
+                                            uri = track.albumArtUri,
+                                            trackUri = track.uri,
+                                            thumbnailSizePx = 512,
+                                            contentDescription = track.album,
+                                            cornerRadius = 18.dp,
+                                            iconSize = 60.dp,
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.74f)
+                                                .aspectRatio(1f)
+                                        )
+                                    }
+                                } else {
+                                    ArtworkImage(
+                                        uri = track.albumArtUri,
+                                        trackUri = track.uri,
+                                        thumbnailSizePx = 512,
+                                        contentDescription = track.album,
+                                        cornerRadius = 16.dp,
+                                        iconSize = 68.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.84f)
+                                            .aspectRatio(1f)
+                                    )
+                                }
 
                                 Spacer(Modifier.height(22.dp))
 
@@ -435,6 +492,22 @@ fun PlayerScreen(
                                             }
                                         }
                                     }
+                                }
+
+                                if (visualizerStyle == VisualizerStyle.BARS || visualizerStyle == VisualizerStyle.WAVE) {
+                                    Spacer(Modifier.height(10.dp))
+                                    AudioVisualizerCanvas(
+                                        style = visualizerStyle,
+                                        bands = visualizerBands,
+                                        accentColor = animatedTint,
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.86f)
+                                            .height(34.dp)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) { showFullScreenVisualizer = true }
+                                    )
                                 }
                             }
                         }
@@ -567,6 +640,25 @@ fun PlayerScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     onOpenExportTrack(track)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Visualizador: ${visualizerStyle.label}") },
+                                leadingIcon = { Icon(Icons.Rounded.Equalizer, contentDescription = null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showVisualizerSheet = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Visualizador em Tela Cheia") },
+                                leadingIcon = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    if (visualizerStyle == VisualizerStyle.OFF) {
+                                        onSelectVisualizerStyle(VisualizerStyle.BARS)
+                                    }
+                                    showFullScreenVisualizer = true
                                 }
                             )
                             DropdownMenuItem(
@@ -852,6 +944,138 @@ fun PlayerScreen(
 
     if (showAudioOutputSheet) {
         AudioOutputBottomSheet(onDismiss = { showAudioOutputSheet = false })
+    }
+
+    if (showVisualizerSheet) {
+        ModalBottomSheet(onDismissRequest = { showVisualizerSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "Visualizador de Áudio",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Text(
+                    text = "Escolha o estilo exibido no Player (leve em 30/60 FPS).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VisualizerStyle.entries.forEach { option ->
+                        FilterChip(
+                            selected = visualizerStyle == option,
+                            onClick = { onSelectVisualizerStyle(option) },
+                            label = { Text(option.label, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Espectro reativo real",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = if (visualizerReactiveAudio && hasRecordAudioPermission) {
+                                "Lendo FFT local do player (fallback automático se o dispositivo/Bluetooth bloquear)."
+                            } else {
+                                "Usa animação procedural rítmica por padrão. Ative para reagir ao áudio real."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = visualizerReactiveAudio && hasRecordAudioPermission,
+                        onCheckedChange = { enable ->
+                            if (!enable) {
+                                onToggleVisualizerReactiveAudio(false)
+                            } else if (hasRecordAudioPermission) {
+                                onToggleVisualizerReactiveAudio(true)
+                            } else {
+                                showMicPermissionRationale = true
+                            }
+                        }
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        showVisualizerSheet = false
+                        if (visualizerStyle == VisualizerStyle.OFF) {
+                            onSelectVisualizerStyle(VisualizerStyle.BARS)
+                        }
+                        showFullScreenVisualizer = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Abrir em Tela Cheia")
+                }
+
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
+
+    if (showMicPermissionRationale) {
+        AlertDialog(
+            onDismissRequest = { showMicPermissionRationale = false },
+            title = { Text("Permissão para espectro real") },
+            text = {
+                Text(
+                    "O Android exige a permissão de áudio (RECORD_AUDIO) apenas para ler o espectro " +
+                        "de frequências da própria música tocando neste player. Nada é gravado, " +
+                        "armazenado ou enviado pela internet. Se preferir negar, o visualizador " +
+                        "continuará funcionando no modo rítmico suave."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMicPermissionRationale = false
+                        onRequestRecordAudioPermission()
+                    }
+                ) {
+                    Text("Permitir")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMicPermissionRationale = false }) {
+                    Text("Agora não")
+                }
+            }
+        )
+    }
+
+    if (showFullScreenVisualizer) {
+        FullScreenVisualizerOverlay(
+            track = track,
+            isPlaying = playbackState.isPlaying,
+            style = effectiveVisualizerStyle,
+            bands = visualizerBands,
+            tintColor = animatedTint,
+            onSelectStyle = onSelectVisualizerStyle,
+            onTogglePlayPause = onTogglePlayPause,
+            onSkipPrevious = onSkipPrevious,
+            onSkipNext = onSkipNext,
+            onClose = { showFullScreenVisualizer = false }
+        )
     }
 }
 

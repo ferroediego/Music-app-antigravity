@@ -11,6 +11,11 @@ import com.personal.musicapp.audio.DspPreset
 import com.personal.musicapp.audio.DspUiState
 import com.personal.musicapp.audio.PlaybackUiState
 import com.personal.musicapp.audio.ReverbLevel
+import com.personal.musicapp.data.backup.BackupManager
+import com.personal.musicapp.data.backup.BackupPreviewSummary
+import com.personal.musicapp.data.backup.PulseBackupPayload
+import com.personal.musicapp.data.backup.RestoreMode
+import com.personal.musicapp.data.backup.RestoreResult
 import com.personal.musicapp.data.local.CustomDspPresetEntity
 import com.personal.musicapp.data.local.MoodCheckInEntity
 import com.personal.musicapp.data.local.PlayHistoryEntity
@@ -22,8 +27,12 @@ import com.personal.musicapp.data.local.TrackMoodCrossRef
 import com.personal.musicapp.data.local.TrackSpeedAutomationEntity
 import com.personal.musicapp.data.model.AlbumGroup
 import com.personal.musicapp.data.model.ArtistGroup
+import com.personal.musicapp.data.model.DefaultSmartPlaylists
 import com.personal.musicapp.data.model.FolderGroup
 import com.personal.musicapp.data.model.MoodCategory
+import com.personal.musicapp.data.model.SmartPlaylistDefinition
+import com.personal.musicapp.data.model.SmartPlaylistEvaluator
+import com.personal.musicapp.data.model.SmartPlaylistWithTracks
 import com.personal.musicapp.data.model.SpeedAutomationSerializer
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.data.model.TrackSortOrder
@@ -32,6 +41,7 @@ import com.personal.musicapp.data.model.TrackSpeedAutomation
 import com.personal.musicapp.data.prefs.GameQualityMode
 import com.personal.musicapp.data.prefs.ThemeMode
 import com.personal.musicapp.data.prefs.UserPreferences
+import com.personal.musicapp.data.prefs.VisualizerStyle
 import com.personal.musicapp.ui.theme.ColorExtractor
 import com.personal.musicapp.ui.theme.ExtractedPalette
 import com.personal.musicapp.widget.MusicWidgetUpdater
@@ -62,6 +72,7 @@ data class LibraryUiState(
     val artists: List<ArtistGroup> = emptyList(),
     val folders: List<FolderGroup> = emptyList(),
     val playlists: List<PlaylistWithTracks> = emptyList(),
+    val smartPlaylists: List<SmartPlaylistWithTracks> = emptyList(),
     val favoriteIds: Set<Long> = emptySet(),
     val trackMetaMap: Map<Long, TrackMetaEntity> = emptyMap(),
     val trackOverrides: Map<Long, TrackMetadataOverrideEntity> = emptyMap(),
@@ -79,6 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = app.database.musicDao()
     private val scanner = app.mediaStoreScanner
     private val prefsRepo = app.preferencesRepository
+    private val backupManager = BackupManager(app.database, prefsRepo)
     val audioLabEngine = app.audioLabEngine
     val playerController = app.playerController
 
@@ -88,6 +100,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val playbackState: StateFlow<PlaybackUiState> = playerController.state
     val dspState: StateFlow<DspUiState> = audioLabEngine.state
+    val audioSessionId: StateFlow<Int> = audioLabEngine.audioSessionId
 
     val customDspPresets: StateFlow<List<CustomDspPresetEntity>> = dao.observeCustomDspPresets()
         .stateIn(
@@ -261,14 +274,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mapped to checkIns
     }
 
+    private val smartPlaylistDefsFlow = userPreferences
+        .map { it.smartPlaylists }
+        .distinctUntilChanged()
+
     val libraryState: StateFlow<LibraryUiState> = combine(
         baseLibraryFlow,
         playlistsFlow,
         moodsFlow,
-        dao.observeAllPlayHistory()
-    ) { base, playlists, (trackMoods, checkIns), allHistory ->
+        dao.observeAllPlayHistory(),
+        smartPlaylistDefsFlow
+    ) { base, playlists, (trackMoods, checkIns), allHistory, smartDefs ->
+        val latestCheckIn = checkIns.firstOrNull()
+        val currentMood = if (latestCheckIn != null) {
+            MoodCategory.entries.firstOrNull { it.label == latestCheckIn.label }
+                ?: com.personal.musicapp.data.model.EmotionalMapCalculator.nearestMoodCategory(
+                    latestCheckIn.valence,
+                    latestCheckIn.arousal
+                )
+        } else {
+            null
+        }
+        val evaluatedSmart = smartDefs.map { def ->
+            SmartPlaylistWithTracks(
+                definition = def,
+                tracks = SmartPlaylistEvaluator.evaluate(
+                    definition = def,
+                    allTracks = base.allTracks,
+                    trackMetaMap = base.trackMetaMap,
+                    allPlayHistory = allHistory,
+                    trackMoods = trackMoods,
+                    currentUserMood = currentMood
+                )
+            )
+        }
         base.copy(
             playlists = playlists,
+            smartPlaylists = evaluatedSmart,
             trackMoods = trackMoods,
             moodCheckIns = checkIns,
             allPlayHistory = allHistory
@@ -692,6 +734,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLyricsTreeUri(uriString: String?) {
         viewModelScope.launch { prefsRepo.setLyricsTreeUri(uriString) }
+    }
+
+    // --- Visualizer Preferences ---
+    fun setVisualizerStyle(style: VisualizerStyle) {
+        viewModelScope.launch { prefsRepo.setVisualizerStyle(style) }
+    }
+
+    fun setVisualizerReactiveAudio(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setVisualizerReactiveAudio(enabled) }
+    }
+
+    // --- Smart Playlists (DataStore JSON) ---
+    fun saveSmartPlaylist(definition: SmartPlaylistDefinition) {
+        viewModelScope.launch {
+            val current = userPreferences.value.smartPlaylists.toMutableList()
+            val idx = current.indexOfFirst { it.id == definition.id }
+            if (idx >= 0) {
+                current[idx] = definition
+            } else {
+                current.add(definition)
+            }
+            prefsRepo.saveSmartPlaylists(current)
+        }
+    }
+
+    fun deleteSmartPlaylist(id: String) {
+        viewModelScope.launch {
+            val updated = userPreferences.value.smartPlaylists.filterNot { it.id == id && !it.isBuiltIn }
+            prefsRepo.saveSmartPlaylists(updated)
+        }
+    }
+
+    fun toggleHideSmartPlaylist(id: String) {
+        viewModelScope.launch {
+            val updated = userPreferences.value.smartPlaylists.map {
+                if (it.id == id) it.copy(isHidden = !it.isHidden) else it
+            }
+            prefsRepo.saveSmartPlaylists(updated)
+        }
+    }
+
+    fun restoreDefaultSmartPlaylists() {
+        viewModelScope.launch {
+            val current = userPreferences.value.smartPlaylists.toMutableList()
+            val defaults = DefaultSmartPlaylists.all()
+            defaults.forEach { def ->
+                val idx = current.indexOfFirst { it.id == def.id }
+                if (idx >= 0) {
+                    current[idx] = current[idx].copy(isHidden = false)
+                } else {
+                    current.add(def)
+                }
+            }
+            prefsRepo.saveSmartPlaylists(current)
+        }
+    }
+
+    // --- Offline JSON Backup & Restore ---
+    suspend fun buildBackupJson(): String {
+        return backupManager.exportBackupJson(libraryState.value.allTracks)
+    }
+
+    fun parseBackupPreview(rawJson: String): Result<Pair<PulseBackupPayload, BackupPreviewSummary>> {
+        return backupManager.parseAndPreview(rawJson)
+    }
+
+    suspend fun restoreBackup(payload: PulseBackupPayload, mode: RestoreMode): Result<RestoreResult> {
+        val result = backupManager.restoreBackup(payload, mode, libraryState.value.allTracks)
+        if (result.isSuccess) {
+            MusicWidgetUpdater.updateAllWidgets(app)
+        }
+        return result
     }
 
     private fun todayIsoDate(): String = LocalDate.now().toString()

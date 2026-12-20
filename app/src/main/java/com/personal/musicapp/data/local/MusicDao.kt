@@ -237,4 +237,77 @@ interface MusicDao {
 
     @Query("DELETE FROM track_speed_automations WHERE trackId = :trackId")
     suspend fun deleteSpeedAutomation(trackId: Long)
+
+    // --- Backup & Restore Snapshot / Batch / Clear Helpers (no schema change) ---
+    @Query("SELECT * FROM track_meta")
+    suspend fun getAllTrackMetaOnce(): List<TrackMetaEntity>
+
+    @Query("SELECT * FROM playlists ORDER BY createdAt ASC")
+    suspend fun getAllPlaylistsOnce(): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlist_tracks ORDER BY playlistId ASC, position ASC")
+    suspend fun getAllPlaylistTracksOnce(): List<PlaylistTrackCrossRef>
+
+    @Query("SELECT * FROM track_moods")
+    suspend fun getAllTrackMoodsOnce(): List<TrackMoodCrossRef>
+
+    @Query("SELECT * FROM mood_checkins ORDER BY timestamp ASC")
+    suspend fun getAllMoodCheckInsOnce(): List<MoodCheckInEntity>
+
+    @Query("SELECT * FROM play_history ORDER BY playedAt ASC")
+    suspend fun getAllPlayHistoryOnce(): List<PlayHistoryEntity>
+
+    @Query("SELECT * FROM custom_dsp_presets ORDER BY createdAt ASC")
+    suspend fun getAllCustomDspPresetsOnce(): List<CustomDspPresetEntity>
+
+    @Query("SELECT * FROM track_metadata_overrides")
+    suspend fun getAllTrackOverridesOnce(): List<TrackMetadataOverrideEntity>
+
+    @Query("SELECT * FROM track_speed_automations")
+    suspend fun getAllSpeedAutomationsOnce(): List<TrackSpeedAutomationEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackMetaBatch(items: List<TrackMetaEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlayHistoryBatch(items: List<PlayHistoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMoodCheckInsBatch(items: List<MoodCheckInEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCustomDspPresetsBatch(items: List<CustomDspPresetEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackOverridesBatch(items: List<TrackMetadataOverrideEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSpeedAutomationsBatch(items: List<TrackSpeedAutomationEntity>)
+
+    @Query("DELETE FROM playlist_tracks")
+    suspend fun deleteAllPlaylistTracks()
+
+    @Query("DELETE FROM playlists")
+    suspend fun deleteAllPlaylists()
+
+    @Query("DELETE FROM track_meta")
+    suspend fun deleteAllTrackMeta()
+
+    @Query("DELETE FROM track_moods")
+    suspend fun deleteAllTrackMoods()
+
+    @Query("DELETE FROM mood_checkins")
+    suspend fun deleteAllMoodCheckIns()
+
+    @Query("DELETE FROM play_history")
+    suspend fun deleteAllPlayHistory()
+
+    @Query("DELETE FROM custom_dsp_presets")
+    suspend fun deleteAllCustomDspPresets()
+
+    @Query("DELETE FROM track_metadata_overrides")
+    suspend fun deleteAllTrackOverrides()
+
+    @Query("DELETE FROM track_speed_automations")
+    suspend fun deleteAllSpeedAutomations()
 }

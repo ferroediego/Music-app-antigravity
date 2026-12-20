@@ -128,10 +128,14 @@ private data class ExportDialogRequest(
 fun AppNavigation(
     viewModel: MainViewModel,
     hasAudioPermission: Boolean,
+    hasRecordAudioPermission: Boolean,
     pendingExternalDestination: String?,
     onConsumeExternalDestination: () -> Unit,
     onRequestPermission: () -> Unit,
-    onPickLyricsFolder: () -> Unit
+    onRequestRecordAudioPermission: () -> Unit,
+    onPickLyricsFolder: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -139,6 +143,7 @@ fun AppNavigation(
     val libraryState by viewModel.libraryState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val dspState by viewModel.dspState.collectAsStateWithLifecycle()
+    val audioSessionId by viewModel.audioSessionId.collectAsStateWithLifecycle()
     val customPresets by viewModel.customDspPresets.collectAsStateWithLifecycle()
     val speedAutomations by viewModel.speedAutomations.collectAsStateWithLifecycle()
     val preferences by viewModel.userPreferences.collectAsStateWithLifecycle()
@@ -305,6 +310,11 @@ fun AppNavigation(
                     onRenamePlaylist = viewModel::renamePlaylist,
                     onDeletePlaylist = viewModel::deletePlaylist,
                     onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
+                    onSaveSmartPlaylist = viewModel::saveSmartPlaylist,
+                    onDeleteSmartPlaylist = viewModel::deleteSmartPlaylist,
+                    onToggleHideSmartPlaylist = viewModel::toggleHideSmartPlaylist,
+                    onRestoreDefaultSmartPlaylists = viewModel::restoreDefaultSmartPlaylists,
+                    currentUserMood = currentUserMood,
                     modifier = contentModifier
                 )
 
@@ -411,6 +421,7 @@ fun AppNavigation(
 
                 AppDestination.SETTINGS -> SettingsScreen(
                     preferences = preferences,
+                    hasRecordAudioPermission = hasRecordAudioPermission,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onToggleDynamicColors = viewModel::setUseDynamicAlbumColors,
                     onSelectAccentColor = viewModel::setAccentColor,
@@ -419,6 +430,11 @@ fun AppNavigation(
                     onToggleLockScreenAutoOpen = viewModel::setLockScreenAutoOpenOnScreenOn,
                     onSelectGameFps = viewModel::setGameTargetFps,
                     onSelectGameQuality = viewModel::setGameQualityMode,
+                    onSelectVisualizerStyle = viewModel::setVisualizerStyle,
+                    onToggleVisualizerReactiveAudio = viewModel::setVisualizerReactiveAudio,
+                    onRequestRecordAudioPermission = onRequestRecordAudioPermission,
+                    onExportBackup = onExportBackup,
+                    onImportBackup = onImportBackup,
                     onPickLyricsFolder = onPickLyricsFolder,
                     modifier = contentModifier
                 )
@@ -530,6 +546,15 @@ fun AppNavigation(
                 hasActiveDsp = hasActiveDsp,
                 hasSpeedAutomation = currentAuto?.enabled == true && currentAuto.segments.isNotEmpty(),
                 hasLyricsFolderPermission = !preferences.lyricsTreeUri.isNullOrBlank(),
+                visualizerStyle = preferences.visualizerStyle,
+                visualizerReactiveAudio = preferences.visualizerReactiveAudio,
+                hasRecordAudioPermission = hasRecordAudioPermission,
+                audioSessionId = audioSessionId,
+                playbackSpeed = dspState.speed,
+                targetFps = preferences.gameTargetFps,
+                onSelectVisualizerStyle = viewModel::setVisualizerStyle,
+                onToggleVisualizerReactiveAudio = viewModel::setVisualizerReactiveAudio,
+                onRequestRecordAudioPermission = onRequestRecordAudioPermission,
                 onCollapse = { isPlayerExpanded = false },
                 onTogglePlayPause = { viewModel.playerController.togglePlayPause() },
                 onSkipNext = { viewModel.playerController.skipNext() },
