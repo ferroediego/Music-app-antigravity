@@ -11,7 +11,7 @@
   #mode-bar {
     position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
     display: flex; gap: 8px; z-index: 20;
-    background: rgba(14,17,28,0.68); padding: 5px; border-radius: 999px;
+    background: rgba(14,17,28,0.72); padding: 5px; border-radius: 999px;
     border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   }
   .m-btn {
@@ -60,6 +60,7 @@
   var targetStart = 0.8;
   var targetSpan = 0.72;
   var feedbackRing = 0;
+  var ringGlowPulse = 0;
   var feedbackColor = "#06B6D4";
   var statusText = "Toque na zona iluminada";
 
@@ -105,12 +106,14 @@
       }
       if (playMode === "challenge") dir *= -1;
       feedbackRing = 1.0;
+      ringGlowPulse = 1.0;
       feedbackColor = accent;
       statusText = playMode === "calm" ? "Fluxo contínuo" : "Perfeito!";
       bridge.playSoftTone(520 + (streak % 6) * 55, 95, 0.036);
       nextTarget();
     } else {
       feedbackRing = 0.85;
+      ringGlowPulse = 0.65;
       if (playMode === "challenge") {
         streak = 0;
         feedbackColor = "#ef4444";
@@ -171,23 +174,28 @@
       ? 1.55
       : Math.min(3.55, 1.95 + streak * 0.08);
     angle = normAngle(angle + dir * angularSpeed * dt);
-    if (feedbackRing > 0) feedbackRing = Math.max(0, feedbackRing - dt * 2.4);
+    if (feedbackRing > 0) feedbackRing = Math.max(0, feedbackRing - dt * 2.2);
+    if (ringGlowPulse > 0) ringGlowPulse = Math.max(0, ringGlowPulse - dt * 2.6);
 
     // Background
     ctx.fillStyle = isDark ? "#0b0e18" : "#f4f7fc";
     ctx.fillRect(0, 0, W, H);
 
+    var safeTop = bridge.getSafeTop ? bridge.getSafeTop() : 32;
+    var topClearance = safeTop + 62;
+    var bottomClearance = 104;
+    var availH = Math.max(220, H - topClearance - bottomClearance);
+    var R = Math.min(W * 0.31, availH * 0.36);
     var cx = W / 2;
-    var cy = H * 0.49;
-    var R = Math.min(W, H) * 0.30;
+    var cy = topClearance + availH * 0.46;
 
-    // Pulse ripple on hit
+    // Expanding pulse ripple on hit
     if (feedbackRing > 0.01) {
       ctx.strokeStyle = feedbackColor;
-      ctx.globalAlpha = feedbackRing * 0.5;
+      ctx.globalAlpha = feedbackRing * 0.48;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(cx, cy, R + (1 - feedbackRing) * 34, 0, Math.PI * 2);
+      ctx.arc(cx, cy, R + (1 - feedbackRing) * 38, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -199,13 +207,33 @@
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.stroke();
 
+    // Subtle luminous pulse directly on the ring on each hit
+    if (ringGlowPulse > 0.01) {
+      ctx.save();
+      ctx.strokeStyle = feedbackColor;
+      ctx.shadowColor = feedbackColor;
+      ctx.shadowBlur = 22 * ringGlowPulse;
+      ctx.globalAlpha = ringGlowPulse * 0.62;
+      ctx.lineWidth = 10 + ringGlowPulse * 5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Highlighted target zone arc
+    ctx.save();
     ctx.strokeStyle = accent;
+    if (ringGlowPulse > 0.05) {
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 14 * ringGlowPulse;
+    }
     ctx.lineWidth = 12;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.arc(cx, cy, R, targetStart, targetStart + targetSpan);
     ctx.stroke();
+    ctx.restore();
 
     // Orbiting dot
     var dx = cx + Math.cos(angle) * R;
@@ -234,7 +262,7 @@
     );
     ctx.globalAlpha = 0.78;
     ctx.font = "500 13px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillText(statusText, cx, cy + R + 46);
+    ctx.fillText(statusText, cx, cy + R + 44);
     ctx.globalAlpha = 1;
   });
 })();

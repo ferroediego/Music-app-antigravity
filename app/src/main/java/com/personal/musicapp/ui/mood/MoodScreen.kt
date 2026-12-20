@@ -130,64 +130,52 @@ fun MoodScreen(
             }
         }
 
-        // Latest Check-in summary banner
+        // Latest Check-in summary Bento Hero Card
         recentCheckIns.firstOrNull()?.let { latest ->
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Último check-in · ${dateFormatter.format(Date(latest.timestamp))}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                            )
-                            Text(
-                                text = latest.label,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        MoodCategory.entries.firstOrNull { it.label == latest.label }?.let { mood ->
-                            FilledTonalButton(onClick = { onPlayMoodQueue(mood) }) {
+                val latestMood = MoodCategory.entries.firstOrNull { it.label == latest.label }
+                com.personal.musicapp.ui.components.BentoHeroCard(
+                    badgeText = "✦ Check-in · ${dateFormatter.format(Date(latest.timestamp))}",
+                    title = latest.label,
+                    subtitle = latestMood?.subtitle ?: "Seu humor registrado hoje",
+                    accentColor = latestMood?.color ?: MaterialTheme.colorScheme.primary,
+                    trailing = latestMood?.let { mood ->
+                        {
+                            FilledTonalButton(
+                                onClick = { onPlayMoodQueue(mood) },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Tocar")
+                                Text("Tocar", maxLines = 1, softWrap = false)
                             }
                         }
                     }
-                }
+                )
             }
         }
 
-        // Quick Mood Chips
+        // Quick High-Contrast Bento Pill Mood Chips
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    FilterChip(
+                    com.personal.musicapp.ui.components.BentoPillChip(
+                        label = "Mapa 2D",
                         selected = selectedMoodFilter == null,
-                        onClick = { selectedMoodFilter = null },
-                        label = { Text("Mapa 2D") }
+                        onClick = { selectedMoodFilter = null }
                     )
                 }
                 items(MoodCategory.entries) { mood ->
                     val count = trackPoints.count { mood in it.moods }
-                    FilterChip(
+                    com.personal.musicapp.ui.components.BentoPillChip(
+                        label = "${mood.label} ($count)",
                         selected = selectedMoodFilter == mood,
                         onClick = {
                             selectedMoodFilter = if (selectedMoodFilter == mood) null else mood
                             cursorValence = mood.valence
                             cursorArousal = mood.arousal
                         },
-                        label = { Text("${mood.label} ($count)") },
-                        leadingIcon = {
+                        leading = {
                             Box(
                                 modifier = Modifier
                                     .size(9.dp)
@@ -200,44 +188,44 @@ fun MoodScreen(
             }
         }
 
-        // Interactive 2D Emotional Map Canvas
+        // Interactive 2D Emotional Map Bento Card (fixed vertical wrap on Tocar button)
         item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            com.personal.musicapp.ui.components.BentoCard(contentPadding = 16.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp)
                     ) {
-                        Column {
-                            Text(
-                                text = "Mapa Emocional 2D",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "Região atual: ${nearestCategory.label} (${nearestCategory.subtitle})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (nearestTracks.isNotEmpty()) {
-                            FilledTonalButton(
-                                onClick = {
-                                    onPlayTracks(nearestTracks.map { it.point.track }, 0)
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Tocar")
-                            }
+                        Text(
+                            text = "Mapa Emocional 2D",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Região atual: ${nearestCategory.label} (${nearestCategory.subtitle})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2
+                        )
+                    }
+                    if (nearestTracks.isNotEmpty()) {
+                        FilledTonalButton(
+                            onClick = {
+                                onPlayTracks(nearestTracks.map { it.point.track }, 0)
+                            },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Tocar", maxLines = 1, softWrap = false)
                         }
                     }
+                }
 
                     Spacer(Modifier.height(10.dp))
 
@@ -289,7 +277,6 @@ fun MoodScreen(
                     }
                 }
             }
-        }
 
         // Nearest tracks list
         item {

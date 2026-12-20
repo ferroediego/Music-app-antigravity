@@ -208,12 +208,12 @@ fun StatsCardGeneratorDialog(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Bottom Action Buttons: SALVAR & COMPARTILHAR
+                // Bottom Action Buttons: SALVAR & COMPARTILHAR (strictly single-line, zero wrapping)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
                         onClick = {
@@ -238,6 +238,7 @@ fun StatsCardGeneratorDialog(
                         },
                         enabled = !isExporting,
                         shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.background,
                             contentColor = palette.onBackground
@@ -246,15 +247,21 @@ fun StatsCardGeneratorDialog(
                     ) {
                         if (isExporting) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
                                 color = palette.onBackground
                             )
                         } else {
-                            Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text("SALVAR", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "SALVAR",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
 
                     Button(
@@ -283,15 +290,22 @@ fun StatsCardGeneratorDialog(
                         },
                         enabled = !isExporting,
                         shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.background,
                             contentColor = palette.onBackground
                         ),
-                        modifier = Modifier.weight(1.2f)
+                        modifier = Modifier.weight(1.35f)
                     ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("COMPARTILHAR", fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "COMPARTILHAR",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

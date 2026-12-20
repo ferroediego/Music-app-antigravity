@@ -323,10 +323,38 @@ fun RemixStudioDialog(
 
                                     Spacer(Modifier.height(6.dp))
 
-                                    // Trim Start / End
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("Início: ${formatDuration(clip.startMs)}", style = MaterialTheme.typography.labelSmall)
-                                        Text("Fim: ${formatDuration(clip.endMs)}", style = MaterialTheme.typography.labelSmall)
+                                    // Trim Start / End with -0.5s / +0.5s fine controls
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Início: ${formatDuration(clip.startMs)}",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(
+                                                onClick = {
+                                                    val next = (clip.startMs - 500L).coerceAtLeast(0L)
+                                                    clips[index] = clip.copy(startMs = next)
+                                                },
+                                                enabled = !isExporting && clip.startMs > 0L,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("-0.5s", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    val next = (clip.startMs + 500L).coerceAtMost(clip.endMs - 1_000L)
+                                                    clips[index] = clip.copy(startMs = next)
+                                                },
+                                                enabled = !isExporting && clip.startMs < clip.endMs - 1_000L,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("+0.5s", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
                                     }
                                     ThinSlider(
                                         value = clip.startMs.toFloat(),
@@ -337,6 +365,39 @@ fun RemixStudioDialog(
                                             clips[index] = clip.copy(startMs = newStart)
                                         }
                                     )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Fim: ${formatDuration(clip.endMs)}",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(
+                                                onClick = {
+                                                    val next = (clip.endMs - 500L).coerceAtLeast(clip.startMs + 1_000L)
+                                                    clips[index] = clip.copy(endMs = next)
+                                                },
+                                                enabled = !isExporting && clip.endMs > clip.startMs + 1_000L,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("-0.5s", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    val next = (clip.endMs + 500L).coerceAtMost(maxDur)
+                                                    clips[index] = clip.copy(endMs = next)
+                                                },
+                                                enabled = !isExporting && clip.endMs < maxDur,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("+0.5s", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
                                     ThinSlider(
                                         value = clip.endMs.toFloat(),
                                         valueRange = 1_000f..maxDur.toFloat(),
@@ -347,6 +408,29 @@ fun RemixStudioDialog(
                                         }
                                     )
 
+                                    // Per-clip Link Speed + Pitch toggle
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Vincular Velocidade + Tom",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                        androidx.compose.material3.Switch(
+                                            checked = clip.linkSpeedPitch,
+                                            enabled = !isExporting,
+                                            onCheckedChange = { linked ->
+                                                clips[index] = if (linked) {
+                                                    clip.copy(linkSpeedPitch = true, pitch = clip.speed)
+                                                } else {
+                                                    clip.copy(linkSpeedPitch = false)
+                                                }
+                                            }
+                                        )
+                                    }
+
                                     // Individual Speed/Pitch & Volume
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Velocidade: %.2fx".format(clip.speed), style = MaterialTheme.typography.labelSmall)
@@ -356,13 +440,25 @@ fun RemixStudioDialog(
                                         value = clip.speed,
                                         valueRange = 0.50f..2.00f,
                                         enabled = !isExporting,
-                                        onValueChange = { clips[index] = clip.copy(speed = it) }
+                                        onValueChange = { v ->
+                                            clips[index] = if (clip.linkSpeedPitch) {
+                                                clip.copy(speed = v, pitch = v)
+                                            } else {
+                                                clip.copy(speed = v)
+                                            }
+                                        }
                                     )
                                     ThinSlider(
                                         value = clip.pitch,
                                         valueRange = 0.50f..2.00f,
                                         enabled = !isExporting,
-                                        onValueChange = { clips[index] = clip.copy(pitch = it) }
+                                        onValueChange = { v ->
+                                            clips[index] = if (clip.linkSpeedPitch) {
+                                                clip.copy(speed = v, pitch = v)
+                                            } else {
+                                                clip.copy(pitch = v)
+                                            }
+                                        }
                                     )
 
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

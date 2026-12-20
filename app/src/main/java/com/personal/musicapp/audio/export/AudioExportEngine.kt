@@ -65,6 +65,7 @@ data class RemixClipSpec(
     val endMs: Long,
     val speed: Float = 1.0f,
     val pitch: Float = 1.0f,
+    val linkSpeedPitch: Boolean = false,
     val volume: Float = 1.0f,
     val crossfadeOutSeconds: Int = 2
 )

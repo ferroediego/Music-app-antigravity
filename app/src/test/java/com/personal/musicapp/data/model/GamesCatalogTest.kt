@@ -47,7 +47,8 @@ class GamesCatalogTest {
             trackArtist = "Artista\tEspecial",
             isPlaying = true,
             audioVolume = 0.75f,
-            highScore = 42
+            highScore = 42,
+            safeTopDp = 38
         )
 
         val json = state.toJson()
@@ -58,6 +59,7 @@ class GamesCatalogTest {
         assertTrue(json.contains("\"trackArtist\":\"Artista\\tEspecial\""))
         assertTrue(json.contains("\"isPlaying\":true"))
         assertTrue(json.contains("\"highScore\":42"))
+        assertTrue(json.contains("\"safeTopDp\":38"))
         // Ensure raw unescaped newlines or quotes cannot break JS injection
         assertFalse(json.contains("\n"))
     }

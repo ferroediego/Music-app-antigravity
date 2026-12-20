@@ -154,7 +154,7 @@ fun StatsScreen(
     val historyFormatter = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Header: Mais tocadas + Share Card button + Overflow menu
+        // Header: Mais tocadas + Circular Bento Share Card & Overflow buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,27 +162,33 @@ fun StatsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text("Mais tocadas", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    text = "Regra dos 50% · ${snapshot.totalPlayCount} reproduções no período",
+                    text = "Regra dos 50% · ${snapshot.totalPlayCount} reproduções · ${StatsAggregator.formatTotalTimeHms(snapshot.totalListenedMs)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { cardModalSnapshot = snapshot }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Share,
-                        contentDescription = "Gerar Card Compartilhável",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                com.personal.musicapp.ui.components.BentoCircleIconButton(
+                    icon = Icons.Rounded.Share,
+                    contentDescription = "Gerar Card Compartilhável",
+                    tint = MaterialTheme.colorScheme.primary,
+                    onClick = { cardModalSnapshot = snapshot }
+                )
                 Box {
-                    IconButton(onClick = { topMenuOpen = true }) {
-                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "Opções de filtro")
-                    }
+                    com.personal.musicapp.ui.components.BentoCircleIconButton(
+                        icon = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Opções de filtro",
+                        onClick = { topMenuOpen = true }
+                    )
                     DropdownMenu(
                         expanded = topMenuOpen,
                         onDismissRequest = { topMenuOpen = false }

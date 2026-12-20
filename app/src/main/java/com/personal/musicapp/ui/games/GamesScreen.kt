@@ -89,7 +89,7 @@ fun GamesScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = modifier.fillMaxSize()
     ) {
-        // Header + Performance shortcut
+        // Header + Circular Settings shortcut
         item {
             Row(
                 modifier = Modifier
@@ -104,51 +104,57 @@ fun GamesScreen(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        text = "100% offline · Áudio nativo contínuo",
+                        text = "100% offline · ${targetFps} FPS · ${qualityMode.label}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                AssistChip(
-                    onClick = onOpenPerformanceSettings,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Ajustes de desempenho",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = "${targetFps} FPS · ${qualityMode.label}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
+                com.personal.musicapp.ui.components.BentoCircleIconButton(
+                    icon = Icons.Rounded.Tune,
+                    contentDescription = "Ajustes de desempenho",
+                    tint = MaterialTheme.colorScheme.primary,
+                    onClick = onOpenPerformanceSettings
                 )
             }
         }
 
-        // Mood Filter Chips (Todos + 6 Moods)
+        // Bento Hero Banner for Games & Current Mood
+        item {
+            val heroAccent = currentMood?.color ?: MaterialTheme.colorScheme.primary
+            com.personal.musicapp.ui.components.BentoHeroCard(
+                badgeText = if (currentMood != null) "✦ Humor atual · ${currentMood.label}" else "✦ 100% Offline",
+                title = "Relaxe ouvindo música",
+                subtitle = if (currentMood != null) {
+                    "Experiências 3D e mini-jogos selecionados para combinar com ${currentMood.label.lowercase()}."
+                } else {
+                    "2 cenários 3D contemplativos e 4 mini-jogos leves sem interromper seu player."
+                },
+                accentColor = heroAccent,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        // High-Contrast Bento Pill Mood Filter Chips (Todos + 6 Moods)
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
-                    FilterChip(
+                    com.personal.musicapp.ui.components.BentoPillChip(
+                        label = "Todos",
                         selected = selectedMoodFilter == null,
-                        onClick = { selectedFilterKey = null },
-                        label = { Text("Todos") }
+                        onClick = { selectedFilterKey = null }
                     )
                 }
                 items(MoodCategory.entries, key = { it.key }) { mood ->
-                    FilterChip(
+                    com.personal.musicapp.ui.components.BentoPillChip(
+                        label = mood.label,
                         selected = selectedMoodFilter == mood,
                         onClick = {
                             selectedFilterKey = if (selectedMoodFilter == mood) null else mood.key
-                        },
-                        label = { Text(mood.label) }
+                        }
                     )
                 }
             }
@@ -376,18 +382,13 @@ private fun ExperienceListCard(
     onClick: () -> Unit
 ) {
     val accent = Color(experience.accentArgb)
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+    com.personal.musicapp.ui.components.BentoCard(
+        cornerRadius = 22.dp,
+        contentPadding = 14.dp,
+        onClick = onClick
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(

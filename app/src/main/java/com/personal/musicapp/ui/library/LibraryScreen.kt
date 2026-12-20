@@ -159,7 +159,8 @@ fun LibraryScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Header + Sort + Rescan
+        // Header + Circular Bento Sort & Rescan buttons
+        val totalTrackCount = libraryState.allTracks.size
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -174,35 +175,36 @@ fun LibraryScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${libraryState.allTracks.size} faixas · ${libraryState.sortOrder.label}",
+                    text = "${if (totalTrackCount == 1) "1 faixa" else "$totalTrackCount faixas"} · ${libraryState.sortOrder.label}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (libraryState.isScanning) {
                     CircularProgressIndicator(
                         modifier = Modifier
-                            .size(22.dp)
-                            .padding(end = 4.dp),
+                            .size(20.dp)
+                            .padding(end = 2.dp),
                         strokeWidth = 2.dp
                     )
                 }
-                IconButton(onClick = { showSortSheet = true }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Sort,
-                        contentDescription = "Ordenar faixas",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(onClick = onRescan) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Reescanear músicas"
-                    )
-                }
+                com.personal.musicapp.ui.components.BentoCircleIconButton(
+                    icon = Icons.AutoMirrored.Rounded.Sort,
+                    contentDescription = "Ordenar faixas",
+                    tint = MaterialTheme.colorScheme.primary,
+                    onClick = { showSortSheet = true }
+                )
+                com.personal.musicapp.ui.components.BentoCircleIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Reescanear músicas",
+                    onClick = onRescan
+                )
             }
         }
 
@@ -222,18 +224,19 @@ fun LibraryScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(18.dp)
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // 5 Library Sub-tabs
+        // 5 Library Sub-tabs (High-Contrast Bento Pill Chips)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(LibraryTab.entries) { tab ->
-                FilterChip(
+                com.personal.musicapp.ui.components.BentoPillChip(
+                    label = tab.label,
                     selected = selectedTab == tab,
                     onClick = {
                         selectedTab = tab
@@ -243,8 +246,7 @@ fun LibraryScreen(
                         selectedPlaylistId = null
                         tracksSelectionMode = false
                         selectedTrackIds = emptySet()
-                    },
-                    label = { Text(tab.label) }
+                    }
                 )
             }
         }
@@ -1116,22 +1118,20 @@ private fun PlaylistRowItem(
     onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
+    com.personal.musicapp.ui.components.BentoCard(
+        cornerRadius = 22.dp,
+        contentPadding = 12.dp,
+        onClick = onOpen
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ArtworkImage(
                 uri = item.tracks.firstOrNull()?.albumArtUri,
                 trackUri = item.tracks.firstOrNull()?.uri,
                 contentDescription = item.playlist.name,
-                cornerRadius = 10.dp,
+                cornerRadius = 12.dp,
                 modifier = Modifier.size(48.dp)
             )
             Spacer(Modifier.width(12.dp))
@@ -1142,8 +1142,9 @@ private fun PlaylistRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val count = item.tracks.size
                 Text(
-                    text = "${item.tracks.size} músicas",
+                    text = if (count == 1) "1 música" else "$count músicas",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

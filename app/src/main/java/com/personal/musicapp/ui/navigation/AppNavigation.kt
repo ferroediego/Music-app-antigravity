@@ -4,16 +4,37 @@ import android.content.Context
 import android.media.AudioManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -23,9 +44,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,11 +53,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,7 +96,10 @@ import com.personal.musicapp.ui.mood.TrackMoodTagDialog
 import com.personal.musicapp.ui.player.PlayerScreen
 import com.personal.musicapp.ui.settings.SettingsScreen
 import com.personal.musicapp.ui.stats.StatsScreen
+import com.personal.musicapp.ui.theme.MotionTokens
+import com.personal.musicapp.ui.theme.iosPressScale
 import com.personal.musicapp.widget.WidgetContracts
+import kotlin.math.roundToInt
 
 private enum class AppDestination(
     val label: String,
@@ -100,6 +129,8 @@ fun AppNavigation(
     onPickLyricsFolder: () -> Unit
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+
     val libraryState by viewModel.libraryState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val dspState by viewModel.dspState.collectAsStateWithLifecycle()
@@ -211,58 +242,37 @@ fun AppNavigation(
         dspState.fadeOutSeconds > 0 ||
         dspState.fadeInSeconds > 0
 
+    // Dynamically calculate bottom clearance depending on whether MiniPlayer is visible
+    val showFloatingMiniPlayer = playbackState.currentTrack != null && !isPlayerExpanded
+    val navBarBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    val bottomBarOverlayHeight = navBarBottomDp + if (showFloatingMiniPlayer) 152.dp else 82.dp
+    val safeTopDp = with(density) {
+        (WindowInsets.statusBars.getTop(density) / density.density).roundToInt().coerceAtLeast(24)
+    }
+
     BackHandler(enabled = isPlayerExpanded) {
         isPlayerExpanded = false
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
-            bottomBar = {
-                Column {
-                    if (playbackState.currentTrack != null && !isPlayerExpanded) {
-                        MiniPlayer(
-                            playbackState = playbackState,
-                            onExpand = { isPlayerExpanded = true },
-                            onTogglePlayPause = { viewModel.playerController.togglePlayPause() },
-                            onSkipNext = { viewModel.playerController.skipNext() }
-                        )
-                    }
-
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        AppDestination.entries.forEach { dest ->
-                            NavigationBarItem(
-                                selected = currentTab == dest,
-                                onClick = { currentTab = dest },
-                                icon = {
-                                    Icon(
-                                        imageVector = dest.icon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = dest.label,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Clip
-                                    )
-                                },
-                                alwaysShowLabel = true
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            val contentModifier = Modifier
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Main Tab Area with smooth iOS-style crossfade + subtle horizontal slide
+        AnimatedContent(
+            targetState = currentTab,
+            transitionSpec = {
+                MotionTokens.tabTransition(forward = targetState.ordinal >= initialState.ordinal)
+            },
+            label = "mainTabContent",
+            modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-
-            when (currentTab) {
+                .statusBarsPadding()
+                .padding(bottom = bottomBarOverlayHeight)
+        ) { targetTab ->
+            val contentModifier = Modifier.fillMaxSize()
+            when (targetTab) {
                 AppDestination.LIBRARY -> LibraryScreen(
                     libraryState = libraryState,
                     currentTrackId = playbackState.currentTrack?.id,
@@ -404,6 +414,38 @@ fun AppNavigation(
             }
         }
 
+        // Floating MiniPlayer + iOS Floating Pill Dock Overlay
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 10.dp)
+                .zIndex(10f)
+        ) {
+            AnimatedVisibility(
+                visible = showFloatingMiniPlayer,
+                enter = slideInVertically(animationSpec = MotionTokens.SheetSpring) { it / 2 } + fadeIn(tween(180)),
+                exit = slideOutVertically(animationSpec = MotionTokens.SheetSpring) { it / 2 } + fadeOut(tween(140))
+            ) {
+                Column {
+                    MiniPlayer(
+                        playbackState = playbackState,
+                        onExpand = { isPlayerExpanded = true },
+                        onTogglePlayPause = { viewModel.playerController.togglePlayPause() },
+                        onSkipNext = { viewModel.playerController.skipNext() }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
+            FloatingPillDock(
+                currentTab = currentTab,
+                onSelectTab = { currentTab = it }
+            )
+        }
+
         // Full-screen on-demand WebView Host (destroyed immediately on close or leaving Games tab)
         val runningGame = activeGameExperience
         if (runningGame != null) {
@@ -437,7 +479,8 @@ fun AppNavigation(
                 trackArtist = playbackState.currentTrack?.artist.orEmpty(),
                 isPlaying = playbackState.isPlaying,
                 audioVolume = audioVol,
-                highScore = preferences.gameHighScores[runningGame.id] ?: 0
+                highScore = preferences.gameHighScores[runningGame.id] ?: 0,
+                safeTopDp = safeTopDp
             )
             GameWebViewHost(
                 experience = runningGame,
@@ -453,11 +496,14 @@ fun AppNavigation(
             )
         }
 
-        // Full-screen 100% opaque Player overlay strictly above Scaffold & BottomBar
+        // Full-screen 100% opaque Player overlay with iOS spring entrance & swipe-down dismiss
         AnimatedVisibility(
             visible = isPlayerExpanded && playbackState.currentTrack != null,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it }),
+            enter = slideInVertically(animationSpec = MotionTokens.SheetSpring) { it } +
+                fadeIn(animationSpec = tween(190)) +
+                scaleIn(initialScale = 0.96f, animationSpec = MotionTokens.FloatSheetSpring),
+            exit = slideOutVertically(animationSpec = MotionTokens.SheetSpring) { it } +
+                fadeOut(animationSpec = tween(160)),
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(20f)
@@ -691,5 +737,111 @@ fun AppNavigation(
                 viewModel.dismissDailyCheckInForToday()
             }
         )
+    }
+}
+
+/**
+ * Centered iOS Floating Pill Navigation Dock (6 clean tabs, animated active pill,
+ * lightweight frosted translucent surface + 1.dp hairline border + soft shadow).
+ */
+@Composable
+private fun FloatingPillDock(
+    currentTab: AppDestination,
+    onSelectTab: (AppDestination) -> Unit
+) {
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val dockShape = RoundedCornerShape(32.dp)
+    val dockBg = if (isLight) {
+        Color.White.copy(alpha = 0.93f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.93f)
+    }
+
+    Surface(
+        shape = dockShape,
+        color = dockBg,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLight) 0.85f else 0.72f)
+        ),
+        shadowElevation = if (isLight) 10.dp else 8.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppDestination.entries.forEach { dest ->
+                val selected = currentTab == dest
+                val interactionSource = remember { MutableInteractionSource() }
+                val activePillBg by animateColorAsState(
+                    targetValue = when {
+                        selected && isLight -> Color(0xFF14161F)
+                        selected && !isLight -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        else -> Color.Transparent
+                    },
+                    animationSpec = tween(200),
+                    label = "dockPillBg"
+                )
+                val iconTint by animateColorAsState(
+                    targetValue = when {
+                        selected && isLight -> Color.White
+                        selected && !isLight -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = tween(200),
+                    label = "dockIconTint"
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .iosPressScale(interactionSource, pressedScale = 0.92f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { onSelectTab(dest) }
+                        )
+                        .padding(vertical = 2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 42.dp, height = 30.dp)
+                            .clip(CircleShape)
+                            .background(activePillBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = dest.icon,
+                            contentDescription = dest.label,
+                            tint = iconTint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = dest.label,
+                        fontSize = 9.5.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) {
+                            if (isLight) Color(0xFF14161F) else MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                }
+            }
+        }
     }
 }

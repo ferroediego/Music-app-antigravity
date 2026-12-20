@@ -12,7 +12,8 @@
     trackArtist: "",
     isPlaying: false,
     audioVolume: 1.0,
-    highScore: 0
+    highScore: 0,
+    safeTopDp: 32
   };
 
   var state = Object.assign({}, defaultState);
@@ -26,6 +27,13 @@
   var sfxEnabled = false;
   var audioCtx = null;
 
+  function applySafeTopVar() {
+    try {
+      var topDp = Math.max(0, Math.min(96, Number(state.safeTopDp) || 32));
+      document.documentElement.style.setProperty("--safe-top", topDp + "px");
+    } catch (_) {}
+  }
+
   function parseInitialBridgeState() {
     try {
       if (window.AndroidBridge && typeof window.AndroidBridge.getBridgeState === "function") {
@@ -36,9 +44,11 @@
         }
       }
     } catch (_) {}
+    applySafeTopVar();
   }
 
   function notifyState() {
+    applySafeTopVar();
     updateHudUi();
     for (var i = 0; i < stateListeners.length; i++) {
       try {
@@ -182,6 +192,11 @@
         }
       });
     }
+    if (window.PulseSoftTextures && typeof window.PulseSoftTextures.disposeAll === "function") {
+      try {
+        window.PulseSoftTextures.disposeAll();
+      } catch (_) {}
+    }
     if (renderer) {
       try {
         var gl = typeof renderer.getContext === "function" ? renderer.getContext() : null;
@@ -254,7 +269,7 @@
     style.id = "pulse-music-hud-style";
     style.textContent =
       "#pulse-hud{" +
-        "position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;" +
+        "position:fixed;top:calc(var(--safe-top, 32px) + 8px);left:12px;right:12px;" +
         "z-index:9999;pointer-events:none;display:flex;align-items:center;justify-content:space-between;" +
         "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;" +
         "transition:opacity 0.25s ease,transform 0.25s ease;" +
@@ -263,11 +278,11 @@
       "#pulse-hud .ph-pill{" +
         "pointer-events:auto;display:flex;align-items:center;gap:6px;" +
         "padding:6px 10px;border-radius:999px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);" +
-        "border:1px solid rgba(255,255,255,0.14);box-shadow:0 6px 20px rgba(0,0,0,0.28);" +
-        "max-width:calc(100vw - 68px);transition:all 0.2s ease;" +
+        "border:1px solid rgba(255,255,255,0.16);box-shadow:0 6px 20px rgba(0,0,0,0.28);" +
+        "max-width:calc(100vw - 74px);transition:all 0.2s ease;" +
       "}" +
       "#pulse-hud .ph-exit{" +
-        "pointer-events:auto;width:36px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);" +
+        "pointer-events:auto;width:36px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);" +
         "display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;font-weight:700;" +
         "backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(0,0,0,0.28);" +
       "}" +
@@ -286,6 +301,7 @@
 
   function mountHud() {
     if (hudEl || !document.body) return;
+    applySafeTopVar();
     injectHudStyles();
     hudEl = document.createElement("div");
     hudEl.id = "pulse-hud";
@@ -370,7 +386,7 @@
     if (!hudEl) return;
     var accent = state.accentColorHex || "#7C5CFF";
     var dark = state.isDarkTheme !== false;
-    var bg = dark ? "rgba(16, 17, 24, 0.72)" : "rgba(248, 249, 252, 0.84)";
+    var bg = dark ? "rgba(16, 17, 24, 0.72)" : "rgba(248, 249, 252, 0.86)";
     var fg = dark ? "#F4F5FA" : "#151722";
     var border = dark ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.12)";
 
@@ -406,6 +422,7 @@
 
   window.PulseBridge = {
     getState: function () { return state; },
+    getSafeTop: function () { return Math.max(0, Math.min(96, Number(state.safeTopDp) || 32)); },
     isPaused: function () { return paused; },
     getPixelRatio: getPixelRatio,
     createLoop: createLoop,

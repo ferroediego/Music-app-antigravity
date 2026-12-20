@@ -3,10 +3,12 @@ package com.personal.musicapp.ui.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -91,9 +94,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.personal.musicapp.audio.LoopABState
@@ -105,6 +110,9 @@ import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.data.scanner.LrcParser
 import com.personal.musicapp.ui.components.ArtworkImage
 import com.personal.musicapp.ui.components.formatDuration
+import com.personal.musicapp.ui.theme.MotionTokens
+import com.personal.musicapp.ui.theme.iosPressScale
+import kotlin.math.roundToInt
 
 private enum class PlayerCenterMode {
     ARTWORK,
@@ -174,6 +182,45 @@ fun PlayerScreen(
         label = "playerBackgroundTint"
     )
 
+    // Swipe-down to collapse gesture state (always reset to 0f when Player opens)
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 110.dp.toPx() }
+    var rawDragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isDraggingDown by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        rawDragOffsetY = 0f
+        isDraggingDown = false
+    }
+
+    val animatedDragOffsetY by animateFloatAsState(
+        targetValue = if (isDraggingDown) rawDragOffsetY else 0f,
+        animationSpec = MotionTokens.FloatSheetSpring,
+        label = "playerSwipeDownOffset"
+    )
+    val effectiveOffsetY = if (isDraggingDown) rawDragOffsetY else animatedDragOffsetY
+
+    val swipeDownModifier = Modifier.pointerInput(Unit) {
+        detectVerticalDragGestures(
+            onDragStart = { isDraggingDown = true },
+            onVerticalDrag = { _, dragAmount ->
+                rawDragOffsetY = (rawDragOffsetY + dragAmount).coerceAtLeast(0f)
+            },
+            onDragEnd = {
+                val shouldDismiss = rawDragOffsetY >= dismissThresholdPx
+                isDraggingDown = false
+                rawDragOffsetY = 0f
+                if (shouldDismiss) {
+                    onCollapse()
+                }
+            },
+            onDragCancel = {
+                isDraggingDown = false
+                rawDragOffsetY = 0f
+            }
+        )
+    }
+
     // 100% OPAQUE gradient derived via lerp() so nothing behind the Player can ever bleed through
     val opaqueBackgroundBrush = Brush.verticalGradient(
         colors = listOf(
@@ -189,6 +236,7 @@ fun PlayerScreen(
         contentColor = onBg,
         modifier = modifier
             .fillMaxSize()
+            .offset { IntOffset(0, effectiveOffsetY.roundToInt()) }
             .pointerInput(Unit) {
                 // Consume all background touch events so clicks never reach the Library underneath
             }
@@ -199,47 +247,62 @@ fun PlayerScreen(
                 .background(opaqueBackgroundBrush)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
         ) {
-            // 1. Clean Top Bar (Back/Collapse | TOCANDO AGORA + format | Sleep, Lyrics, Queue)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            // Subtle iOS pill drag handle + Top Bar supporting swipe-down
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(swipeDownModifier)
             ) {
-                IconButton(onClick = onCollapse) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Voltar à Biblioteca",
-                        tint = onBg,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 6.dp)
-                ) {
-                    Text(
-                        text = "TOCANDO AGORA",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "${track.formatLabel} · ${track.folderName}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                        .padding(top = 2.dp, bottom = 4.dp)
+                        .size(width = 38.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(onBg.copy(alpha = 0.22f))
+                )
 
+                // 1. Clean Top Bar (Back/Collapse | TOCANDO AGORA + format | Sleep, Lyrics, Queue)
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(onClick = onCollapse) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Voltar à Biblioteca",
+                            tint = onBg,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 6.dp)
+                    ) {
+                        Text(
+                            text = "TOCANDO AGORA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${track.formatLabel} · ${track.folderName}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     SleepTimerTopButton(
                         sleepTimer = playbackState.sleepTimer,
                         onClick = { showSleepTimerSheet = true }
@@ -287,6 +350,7 @@ fun PlayerScreen(
                         )
                     }
                 }
+                }
             }
 
             // 2. Center Area: Square Artwork + Centered Metadata, OR Synced Lyrics, OR Reorderable Queue
@@ -301,7 +365,9 @@ fun PlayerScreen(
                     when (mode) {
                         PlayerCenterMode.ARTWORK -> {
                             Column(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(swipeDownModifier),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
@@ -695,9 +761,13 @@ fun PlayerScreen(
                     )
                 }
 
+                val prevInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onSkipPrevious,
-                    modifier = Modifier.size(52.dp)
+                    interactionSource = prevInteraction,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .iosPressScale(prevInteraction, pressedScale = 0.90f)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
@@ -707,14 +777,18 @@ fun PlayerScreen(
                     )
                 }
 
+                val playInteraction = remember { MutableInteractionSource() }
                 FilledIconButton(
                     onClick = onTogglePlayPause,
+                    interactionSource = playInteraction,
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    modifier = Modifier.size(66.dp)
+                    modifier = Modifier
+                        .size(66.dp)
+                        .iosPressScale(playInteraction, pressedScale = 0.92f)
                 ) {
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -723,9 +797,13 @@ fun PlayerScreen(
                     )
                 }
 
+                val nextInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onSkipNext,
-                    modifier = Modifier.size(52.dp)
+                    interactionSource = nextInteraction,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .iosPressScale(nextInteraction, pressedScale = 0.90f)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,

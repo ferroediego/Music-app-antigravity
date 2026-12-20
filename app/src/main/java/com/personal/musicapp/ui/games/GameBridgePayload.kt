@@ -17,7 +17,8 @@ data class GameBridgeState(
     val trackArtist: String = "",
     val isPlaying: Boolean = false,
     val audioVolume: Float = 1.0f,
-    val highScore: Int = 0
+    val highScore: Int = 0,
+    val safeTopDp: Int = 32
 ) {
     /**
      * Pure Kotlin safe JSON serialization (zero external dependency, safe for evaluateJavascript
@@ -28,7 +29,8 @@ data class GameBridgeState(
         val safeQuality = if (graphicsQuality.equals("BALANCED", ignoreCase = true)) "BALANCED" else "LIGHT"
         val safeVol = audioVolume.coerceIn(0f, 1f)
         val safeHighScore = highScore.coerceAtLeast(0)
-        return buildString(256) {
+        val safeTop = safeTopDp.coerceIn(0, 96)
+        return buildString(280) {
             append('{')
             append("\"fpsLimit\":").append(safeFps).append(',')
             append("\"graphicsQuality\":\"").append(escapeJson(safeQuality)).append("\",")
@@ -39,7 +41,8 @@ data class GameBridgeState(
             append("\"trackArtist\":\"").append(escapeJson(trackArtist)).append("\",")
             append("\"isPlaying\":").append(isPlaying).append(',')
             append("\"audioVolume\":").append("%.3f".format(java.util.Locale.US, safeVol)).append(',')
-            append("\"highScore\":").append(safeHighScore)
+            append("\"highScore\":").append(safeHighScore).append(',')
+            append("\"safeTopDp\":").append(safeTop)
             append('}')
         }
     }
