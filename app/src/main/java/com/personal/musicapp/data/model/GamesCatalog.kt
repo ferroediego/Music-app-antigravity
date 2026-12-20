@@ -108,6 +108,42 @@ object GamesCatalog {
             supportsHighScore = true,
             highScoreLabel = "Sequência",
             accentArgb = 0xFF06B6D4L
+        ),
+        GameExperience(
+            id = "light_sequence",
+            title = "Sequência de Luz",
+            subtitle = "Memória de trabalho · Repita a sequência crescente de 4 blocos luminosos minimalistas",
+            assetPath = "games/light_sequence/index.html",
+            type = GameExperienceType.MINI_GAME_2D,
+            recommendedMoods = listOf(MoodCategory.FOCO, MoodCategory.HYPE, MoodCategory.FELIZ),
+            keepScreenOn = false,
+            supportsHighScore = true,
+            highScoreLabel = "Nível",
+            accentArgb = 0xFFFB7185L
+        ),
+        GameExperience(
+            id = "schulte_grid",
+            title = "Grade de Foco 1→25",
+            subtitle = "Atenção e leitura rápida · Tabela de Schulte 4×4 ou 5×5 com cronômetro e pontuação",
+            assetPath = "games/schulte_grid/index.html",
+            type = GameExperienceType.MINI_GAME_2D,
+            recommendedMoods = listOf(MoodCategory.FOCO, MoodCategory.HYPE),
+            keepScreenOn = false,
+            supportsHighScore = true,
+            highScoreLabel = "Pontos",
+            accentArgb = 0xFF3B82F6L
+        ),
+        GameExperience(
+            id = "stroop_focus",
+            title = "Cor ou Palavra",
+            subtitle = "Efeito Stroop · Toque na cor da tinta em 45s ou no modo Sem Tempo com combo",
+            assetPath = "games/stroop_focus/index.html",
+            type = GameExperienceType.MINI_GAME_2D,
+            recommendedMoods = listOf(MoodCategory.FOCO, MoodCategory.FELIZ, MoodCategory.HYPE),
+            keepScreenOn = false,
+            supportsHighScore = true,
+            highScoreLabel = "Acertos",
+            accentArgb = 0xFFEC4899L
         )
     )
 

@@ -10,9 +10,12 @@ class GamesCatalogTest {
 
     @Test
     fun allSixMoodCategoriesHaveRecommendedExperiences() {
-        assertEquals(6, GamesCatalog.allExperiences.size)
+        assertEquals(9, GamesCatalog.allExperiences.size)
         assertEquals(2, GamesCatalog.scenes3D.size)
-        assertEquals(4, GamesCatalog.miniGames2D.size)
+        assertEquals(7, GamesCatalog.miniGames2D.size)
+        assertTrue(GamesCatalog.findById("light_sequence") != null)
+        assertTrue(GamesCatalog.findById("schulte_grid") != null)
+        assertTrue(GamesCatalog.findById("stroop_focus") != null)
 
         MoodCategory.entries.forEach { mood ->
             val recs = GamesCatalog.recommendedForMood(mood)
@@ -66,7 +69,14 @@ class GamesCatalogTest {
 
     @Test
     fun highScoresCodecRoundTripsAndIgnoresMalformedEntries() {
-        val original = mapOf("flappy" to 28, "zen_bubbles" to 140, "focus_orbit" to 19)
+        val original = mapOf(
+            "flappy" to 28,
+            "zen_bubbles" to 140,
+            "focus_orbit" to 19,
+            "light_sequence" to 9,
+            "schulte_grid" to 432,
+            "stroop_focus" to 31
+        )
         val encoded = GameHighScoresCodec.encode(original)
         val decoded = GameHighScoresCodec.decode(encoded)
         assertEquals(original, decoded)

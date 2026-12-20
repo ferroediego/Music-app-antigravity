@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
+<title>Grade de Foco 1→25 · Pulse Music</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    touch-action: manipulation;
+  }
+  #app {
+    width: 100%; height: 100%;
+    padding: calc(var(--safe-top, 32px) + 56px) 16px max(22px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .top-stats {
+    width: 100%; max-width: 390px;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+  }
+  .stat-card {
+    border-radius: 16px; padding: 8px 10px;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    border: 1px solid rgba(255,255,255,0.10);
+  }
+  .stat-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.66; }
+  .stat-val { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .mode-row {
+    display: flex; gap: 6px; padding: 4px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .mode-btn {
+    border: none; border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 700;
+    background: transparent; cursor: pointer; transition: background 0.16s ease, color 0.16s ease;
+  }
+  .grid-wrap {
+    width: 100%; max-width: 376px; aspect-ratio: 1 / 1; position: relative;
+  }
+  .grid {
+    width: 100%; height: 100%; display: grid; gap: 8px;
+  }
+  .cell {
+    border: 1px solid rgba(255,255,255,0.10); border-radius: 16px;
+    font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.1s ease, background 0.14s ease, color 0.14s ease, opacity 0.18s ease;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.10);
+  }
+  .cell:active { transform: scale(0.92); }
+  .cell.done { opacity: 0.34; box-shadow: none; }
+  .cell.wrong { animation: wrongPulse 0.22s ease; }
+  @keyframes wrongPulse {
+    0%, 100% { transform: translateX(0); }
+    30% { transform: translateX(-4px); }
+    70% { transform: translateX(4px); }
+  }
+  #result-overlay {
+    position: absolute; inset: 0; border-radius: 24px;
+    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    padding: 20px; text-align: center;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  #result-overlay.visible { display: flex; }
+  .res-title { font-size: 20px; font-weight: 800; }
+  .res-time { font-size: 36px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .res-sub { font-size: 13px; font-weight: 600; opacity: 0.82; }
+  .bottom-bar {
+    width: 100%; max-width: 390px;
+    display: flex; align-items: center; justify-content: center; gap: 12px; position: relative;
+  }
+  .action-btn {
+    border: none; border-radius: 999px; padding: 11px 22px;
+    font-size: 13.5px; font-weight: 700; color: #FFFFFF; cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.20);
+  }
+  .action-btn:active { transform: scale(0.95); }
+  #sfx-btn {
+    position: absolute; right: 0;
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.16);
+    font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top-stats">
+    <div class="stat-card" id="card-next">
+      <span class="stat-label">Próximo</span>
+      <span class="stat-val" id="next-val">1</span>
+    </div>
+    <div class="stat-card" id="card-time">
+      <span class="stat-label">Tempo</span>
+      <span class="stat-val" id="time-val">0.0s</span>
+    </div>
+    <div class="stat-card" id="card-best">
+      <span class="stat-label">Pontos</span>
+      <span class="stat-val" id="best-val">0</span>
+    </div>
+  </div>
+
+  <div class="mode-row" id="mode-row">
+    <button class="mode-btn" data-size="4">4×4 (1→16)</button>
+    <button class="mode-btn" data-size="5">5×5 (1→25)</button>
+  </div>
+
+  <div class="grid-wrap">
+    <div class="grid" id="grid"></div>
+    <div id="result-overlay">
+      <div class="res-title" id="res-title">Tabela concluída!</div>
+      <div class="res-time" id="res-time">0.00s</div>
+      <div class="res-sub" id="res-points">0 pontos</div>
+      <div class="res-sub" id="res-record" style="display:none;">★ Novo recorde!</div>
+      <button class="action-btn" id="again-btn" style="margin-top:6px;">Jogar novamente</button>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <button class="action-btn" id="shuffle-btn">Embaralhar</button>
+    <button id="sfx-btn" aria-label="Som dos efeitos">🔇</button>
+  </div>
+</div>
+
+<script src="../lib/music-hud.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var bridge = window.PulseBridge;
+  var appEl = document.getElementById("app");
+  var cardNext = document.getElementById("card-next");
+  var cardTime = document.getElementById("card-time");
+  var cardBest = document.getElementById("card-best");
+  var modeRow = document.getElementById("mode-row");
+  var modeBtns = Array.prototype.slice.call(document.querySelectorAll(".mode-btn"));
+  var nextEl = document.getElementById("next-val");
+  var timeEl = document.getElementById("time-val");
+  var bestEl = document.getElementById("best-val");
+  var gridEl = document.getElementById("grid");
+  var overlayEl = document.getElementById("result-overlay");
+  var resTimeEl = document.getElementById("res-time");
+  var resPointsEl = document.getElementById("res-points");
+  var resRecordEl = document.getElementById("res-record");
+  var againBtn = document.getElementById("again-btn");
+  var shuffleBtn = document.getElementById("shuffle-btn");
+  var sfxBtn = document.getElementById("sfx-btn");
+
+  var accent = "#3B82F6";
+  var isDark = true;
+  var gridSize = 5; // 4 (1..16) or 5 (1..25)
+  var totalNumbers = 25;
+  var nextTarget = 1;
+  var elapsed = 0;
+  var state = "ready"; // ready | running | finished
+  var bestPoints = bridge.loadHighScore("schulte_grid");
+  var cells = [];
+
+  function shuffleArray(arr) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function applyTheme() {
+    appEl.style.background = isDark
+      ? "radial-gradient(circle at 50% 15%, #161b2a 0%, #0d1018 72%)"
+      : "radial-gradient(circle at 50% 15%, #eff6ff 0%, #f5f6fa 75%)";
+    appEl.style.color = isDark ? "#F4F6FC" : "#151824";
+
+    var cardBg = isDark ? "rgba(23,26,38,0.92)" : "#FFFFFF";
+    var borderCol = isDark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.08)";
+    [cardNext, cardTime, cardBest, modeRow, sfxBtn].forEach(function (el) {
+      el.style.background = cardBg;
+      el.style.borderColor = borderCol;
+      el.style.color = isDark ? "#F4F6FC" : "#151824";
+    });
+    nextEl.style.color = accent;
+    shuffleBtn.style.background = accent;
+    againBtn.style.background = accent;
+    overlayEl.style.background = isDark ? "rgba(14,17,28,0.88)" : "rgba(255,255,255,0.92)";
+    overlayEl.style.color = isDark ? "#F4F6FC" : "#151824";
+
+    modeBtns.forEach(function (b) {
+      var active = Number(b.getAttribute("data-size")) === gridSize;
+      b.style.background = active ? (isDark ? accent : "#14161F") : "transparent";
+      b.style.color = active ? "#FFFFFF" : (isDark ? "#CBD5E1" : "#475569");
+    });
+
+    cells.forEach(function (c) {
+      var num = Number(c.getAttribute("data-num"));
+      var isDone = num < nextTarget;
+      c.style.background = isDone ? (accent + "28") : cardBg;
+      c.style.borderColor = isDone ? accent : borderCol;
+      c.style.color = isDone ? accent : (isDark ? "#F4F6FC" : "#151824");
+    });
+  }
+
+  function updateHud() {
+    nextEl.textContent = state === "finished" ? "✓" : String(nextTarget);
+    timeEl.textContent = elapsed.toFixed(1) + "s";
+    bestEl.textContent = String(bestPoints);
+  }
+
+  function buildGrid() {
+    totalNumbers = gridSize * gridSize;
+    nextTarget = 1;
+    elapsed = 0;
+    state = "ready";
+    overlayEl.className = "";
+
+    var nums = [];
+    for (var n = 1; n <= totalNumbers; n++) nums.push(n);
+    shuffleArray(nums);
+
+    gridEl.innerHTML = "";
+    gridEl.style.gridTemplateColumns = "repeat(" + gridSize + ", 1fr)";
+    gridEl.style.gridTemplateRows = "repeat(" + gridSize + ", 1fr)";
+    cells = [];
+
+    nums.forEach(function (val) {
+      var btn = document.createElement("button");
+      btn.className = "cell";
+      btn.setAttribute("data-num", String(val));
+      btn.textContent = String(val);
+      btn.style.fontSize = gridSize === 4 ? "24px" : "20px";
+      btn.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        handleCellTap(btn, val);
+      });
+      gridEl.appendChild(btn);
+      cells.push(btn);
+    });
+
+    applyTheme();
+    updateHud();
+  }
+
+  function handleCellTap(btn, val) {
+    if (state === "finished") return;
+
+    if (val === nextTarget) {
+      if (state === "ready") state = "running";
+      btn.className = "cell done";
+      btn.style.background = accent + "28";
+      btn.style.borderColor = accent;
+      btn.style.color = accent;
+      bridge.playSoftTone(420 + (val % 8) * 42, 75, 0.032);
+
+      nextTarget += 1;
+      if (nextTarget > totalNumbers) {
+        state = "finished";
+        var finalSec = Math.max(1, elapsed);
+        var points = Math.max(10, Math.round(10000 / finalSec));
+        var isNewBest = points > bestPoints;
+        if (isNewBest) {
+          bestPoints = bridge.saveHighScore("schulte_grid", points);
+        }
+        resTimeEl.textContent = elapsed.toFixed(2) + "s";
+        resPointsEl.textContent = points + " pontos (" + gridSize + "×" + gridSize + ")";
+        resRecordEl.style.display = isNewBest ? "block" : "none";
+        resRecordEl.style.color = "#FBBF24";
+        overlayEl.className = "visible";
+        bridge.playSoftTone(880, 200, 0.045);
+      }
+      updateHud();
+    } else if (val > nextTarget) {
+      btn.className = "cell wrong";
+      setTimeout(function () {
+        if (Number(btn.getAttribute("data-num")) >= nextTarget) {
+          btn.className = "cell";
+        }
+      }, 240);
+      bridge.playSoftTone(210, 90, 0.03);
+    }
+  }
+
+  modeBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      gridSize = Number(b.getAttribute("data-size"));
+      buildGrid();
+    });
+  });
+
+  shuffleBtn.addEventListener("click", buildGrid);
+  againBtn.addEventListener("click", buildGrid);
+
+  sfxBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var on = bridge.toggleSfx();
+    sfxBtn.textContent = on ? "🔊" : "🔇";
+  });
+
+  bridge.onState(function (s) {
+    accent = s.accentColorHex || "#3B82F6";
+    isDark = s.isDarkTheme !== false;
+    bestPoints = Math.max(bestPoints, bridge.loadHighScore("schulte_grid"));
+    applyTheme();
+    updateHud();
+  });
+
+  buildGrid();
+
+  bridge.createLoop(function (dt) {
+    if (state === "running") {
+      elapsed += dt;
+      timeEl.textContent = elapsed.toFixed(1) + "s";
+    }
+  });
+})();
+</script>
+</body>
+</html>

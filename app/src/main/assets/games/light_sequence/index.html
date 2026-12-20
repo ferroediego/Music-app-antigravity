@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
+<title>Sequência de Luz · Pulse Music</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    touch-action: manipulation;
+  }
+  #app {
+    width: 100%; height: 100%;
+    padding: calc(var(--safe-top, 32px) + 58px) 18px max(24px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  .stats-row {
+    width: 100%; max-width: 360px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .stat-card {
+    flex: 1; border-radius: 18px; padding: 10px 14px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .stat-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; opacity: 0.68; }
+  .stat-val { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .status-pill {
+    padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.14); text-align: center;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  }
+  .board {
+    width: 100%; max-width: 324px; aspect-ratio: 1 / 1;
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px;
+    transition: transform 0.16s ease;
+  }
+  .board.shake { transform: translateX(-6px); }
+  .pad {
+    border: 1.5px solid rgba(255,255,255,0.16); border-radius: 28px;
+    cursor: pointer; position: relative; overflow: hidden;
+    transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, box-shadow 0.16s ease, filter 0.14s ease;
+    opacity: 0.62;
+  }
+  .pad::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: radial-gradient(circle at 30% 28%, rgba(255,255,255,0.42), transparent 62%);
+    opacity: 0.35; pointer-events: none;
+  }
+  .pad.lit {
+    opacity: 1; transform: scale(1.035); filter: brightness(1.18);
+  }
+  .pad:active:not(:disabled) { transform: scale(0.95); }
+  .pad:disabled { cursor: default; }
+  .bottom-bar {
+    width: 100%; max-width: 360px;
+    display: flex; align-items: center; justify-content: center; gap: 12px; position: relative;
+  }
+  .action-btn {
+    border: none; border-radius: 999px; padding: 12px 26px;
+    font-size: 14px; font-weight: 700; color: #FFFFFF; cursor: pointer;
+    box-shadow: 0 8px 22px rgba(0,0,0,0.22);
+    transition: transform 0.12s ease;
+  }
+  .action-btn:active { transform: scale(0.95); }
+  #sfx-btn {
+    position: absolute; right: 0;
+    width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18);
+    font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  #sfx-btn:active { transform: scale(0.92); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="stats-row">
+    <div class="stat-card" id="card-level">
+      <span class="stat-label">Nível</span>
+      <span class="stat-val" id="level-val">0</span>
+    </div>
+    <div class="stat-card" id="card-best">
+      <span class="stat-label">Recorde</span>
+      <span class="stat-val" id="best-val">0</span>
+    </div>
+  </div>
+
+  <div class="status-pill" id="status-pill">Toque em Iniciar para treinar sua memória</div>
+
+  <div class="board" id="board">
+    <button class="pad" data-idx="0" aria-label="Bloco Coral" disabled></button>
+    <button class="pad" data-idx="1" aria-label="Bloco Azul" disabled></button>
+    <button class="pad" data-idx="2" aria-label="Bloco Menta" disabled></button>
+    <button class="pad" data-idx="3" aria-label="Bloco Âmbar" disabled></button>
+  </div>
+
+  <div class="bottom-bar">
+    <button class="action-btn" id="start-btn">Iniciar</button>
+    <button id="sfx-btn" aria-label="Som dos efeitos">🔇</button>
+  </div>
+</div>
+
+<script src="../lib/music-hud.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var bridge = window.PulseBridge;
+  var appEl = document.getElementById("app");
+  var cardLevel = document.getElementById("card-level");
+  var cardBest = document.getElementById("card-best");
+  var levelEl = document.getElementById("level-val");
+  var bestEl = document.getElementById("best-val");
+  var statusEl = document.getElementById("status-pill");
+  var boardEl = document.getElementById("board");
+  var startBtn = document.getElementById("start-btn");
+  var sfxBtn = document.getElementById("sfx-btn");
+  var pads = Array.prototype.slice.call(document.querySelectorAll(".pad"));
+
+  var PADS = [
+    { color: "#FB7185", glow: "rgba(251,113,133,0.58)", freq: 392.0 },
+    { color: "#38BDF8", glow: "rgba(56,189,248,0.58)",  freq: 493.9 },
+    { color: "#34D399", glow: "rgba(52,211,153,0.58)",  freq: 587.3 },
+    { color: "#FBBF24", glow: "rgba(251,191,36,0.58)",  freq: 659.3 }
+  ];
+
+  var accent = "#7C5CFF";
+  var isDark = true;
+  var bestLevel = bridge.loadHighScore("light_sequence");
+
+  // State machine driven smoothly by PulseBridge.createLoop (pauses cleanly on background)
+  var phase = "idle"; // idle | showing | input | roundWin | gameOver
+  var sequence = [];
+  var inputIndex = 0;
+  var level = 0;
+  var phaseTimer = 0;
+  var showIdx = 0;
+  var showLit = false;
+  var flashPad = -1;
+  var flashTimer = 0;
+
+  pads.forEach(function (btn, idx) {
+    btn.style.background = PADS[idx].color;
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      handlePadTap(idx);
+    });
+  });
+
+  function applyTheme() {
+    appEl.style.background = isDark
+      ? "radial-gradient(circle at 50% 18%, #181c2b 0%, #0d1018 70%)"
+      : "radial-gradient(circle at 50% 18%, #eef2ff 0%, #f5f6fa 75%)";
+    appEl.style.color = isDark ? "#F4F6FC" : "#151824";
+
+    var cardBg = isDark ? "rgba(23,26,38,0.92)" : "#FFFFFF";
+    var borderCol = isDark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.08)";
+    [cardLevel, cardBest, statusEl, sfxBtn].forEach(function (el) {
+      el.style.background = cardBg;
+      el.style.borderColor = borderCol;
+      el.style.color = isDark ? "#F4F6FC" : "#151824";
+    });
+    startBtn.style.background = accent;
+    pads.forEach(function (p) {
+      p.style.borderColor = isDark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.65)";
+    });
+  }
+
+  function setPadsEnabled(enabled) {
+    pads.forEach(function (p) { p.disabled = !enabled; });
+  }
+
+  function updatePadVisuals() {
+    pads.forEach(function (btn, idx) {
+      var lit = (phase === "showing" && showLit && sequence[showIdx] === idx) || (flashPad === idx && flashTimer > 0);
+      btn.className = lit ? "pad lit" : "pad";
+      btn.style.boxShadow = lit
+        ? ("0 0 28px " + PADS[idx].glow + ", 0 10px 24px rgba(0,0,0,0.22)")
+        : "0 8px 18px rgba(0,0,0,0.14)";
+    });
+  }
+
+  function updateHud() {
+    levelEl.textContent = String(level);
+    bestEl.textContent = String(bestLevel);
+    startBtn.textContent = phase === "idle" ? "Iniciar" : "Reiniciar";
+  }
+
+  function setStatus(text, tone) {
+    statusEl.textContent = text;
+    if (tone === "ok") {
+      statusEl.style.background = isDark ? "rgba(16,185,129,0.22)" : "rgba(16,185,129,0.14)";
+      statusEl.style.color = isDark ? "#6EE7B7" : "#047857";
+    } else if (tone === "err") {
+      statusEl.style.background = isDark ? "rgba(239,68,68,0.24)" : "rgba(239,68,68,0.14)";
+      statusEl.style.color = isDark ? "#FCA5A5" : "#B91C1C";
+    } else {
+      statusEl.style.background = isDark ? "rgba(23,26,38,0.92)" : "#FFFFFF";
+      statusEl.style.color = isDark ? "#F4F6FC" : "#151824";
+    }
+  }
+
+  function appendNextStep() {
+    sequence.push(Math.floor(Math.random() * 4));
+    level = sequence.length;
+    showIdx = 0;
+    showLit = false;
+    phase = "showing";
+    phaseTimer = 0.42;
+    setPadsEnabled(false);
+    setStatus("Observe a sequência...", "neutral");
+    updateHud();
+  }
+
+  function startNewGame() {
+    sequence = [];
+    inputIndex = 0;
+    level = 0;
+    flashPad = -1;
+    flashTimer = 0;
+    boardEl.className = "board";
+    appendNextStep();
+  }
+
+  function handlePadTap(idx) {
+    if (phase !== "input") return;
+    flashPad = idx;
+    flashTimer = 0.22;
+    bridge.playSoftTone(PADS[idx].freq, 130, 0.04);
+
+    if (sequence[inputIndex] === idx) {
+      inputIndex += 1;
+      if (inputIndex >= sequence.length) {
+        if (level > bestLevel) {
+          bestLevel = bridge.saveHighScore("light_sequence", level);
+        }
+        phase = "roundWin";
+        phaseTimer = 0.65;
+        setPadsEnabled(false);
+        setStatus("Nível " + level + " completo! ✓", "ok");
+        updateHud();
+      } else {
+        setStatus("Ótimo! Faltam " + (sequence.length - inputIndex), "neutral");
+      }
+    } else {
+      phase = "gameOver";
+      phaseTimer = 0.35;
+      boardEl.className = "board shake";
+      setPadsEnabled(false);
+      var reached = Math.max(0, level - 1);
+      if (reached > bestLevel) {
+        bestLevel = bridge.saveHighScore("light_sequence", reached);
+      }
+      setStatus("Ops! Você chegou ao nível " + level + " · Toque em Reiniciar", "err");
+      bridge.playSoftTone(196.0, 220, 0.045);
+      updateHud();
+    }
+    updatePadVisuals();
+  }
+
+  startBtn.addEventListener("click", function () {
+    startNewGame();
+  });
+
+  sfxBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var on = bridge.toggleSfx();
+    sfxBtn.textContent = on ? "🔊" : "🔇";
+  });
+
+  bridge.onState(function (s) {
+    accent = s.accentColorHex || "#7C5CFF";
+    isDark = s.isDarkTheme !== false;
+    bestLevel = Math.max(bestLevel, bridge.loadHighScore("light_sequence"));
+    applyTheme();
+    updateHud();
+  });
+
+  applyTheme();
+  updateHud();
+  updatePadVisuals();
+
+  bridge.createLoop(function (dt) {
+    if (flashTimer > 0) {
+      flashTimer = Math.max(0, flashTimer - dt);
+      if (flashTimer === 0) flashPad = -1;
+      updatePadVisuals();
+    }
+
+    if (phase === "showing") {
+      phaseTimer -= dt;
+      if (phaseTimer <= 0) {
+        var speedFactor = Math.max(0.55, 1.0 - (level - 1) * 0.04);
+        if (!showLit) {
+          showLit = true;
+          phaseTimer = 0.44 * speedFactor;
+          bridge.playSoftTone(PADS[sequence[showIdx]].freq, 170, 0.036);
+        } else {
+          showLit = false;
+          showIdx += 1;
+          if (showIdx >= sequence.length) {
+            phase = "input";
+            inputIndex = 0;
+            setPadsEnabled(true);
+            setStatus("Sua vez! Repita " + sequence.length + (sequence.length === 1 ? " luz" : " luzes"), "neutral");
+          } else {
+            phaseTimer = 0.20 * speedFactor;
+          }
+        }
+        updatePadVisuals();
+      }
+    } else if (phase === "roundWin") {
+      phaseTimer -= dt;
+      if (phaseTimer <= 0) {
+        appendNextStep();
+      }
+    } else if (phase === "gameOver" && phaseTimer > 0) {
+      phaseTimer -= dt;
+      if (phaseTimer <= 0) {
+        boardEl.className = "board";
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>

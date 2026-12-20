@@ -25,7 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -128,7 +131,7 @@ fun GamesScreen(
                 subtitle = if (currentMood != null) {
                     "Experiências 3D e mini-jogos selecionados para combinar com ${currentMood.label.lowercase()}."
                 } else {
-                    "2 cenários 3D contemplativos e 4 mini-jogos leves sem interromper seu player."
+                    "${GamesCatalog.scenes3D.size} cenários 3D contemplativos e ${GamesCatalog.miniGames2D.size} mini-jogos leves sem interromper seu player."
                 },
                 accentColor = heroAccent,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -509,5 +512,8 @@ private fun iconForExperience(id: String): ImageVector = when (id) {
     "zen_bubbles" -> Icons.Rounded.WaterDrop
     "constellations" -> Icons.Rounded.AutoAwesome
     "focus_orbit" -> Icons.Rounded.Radar
+    "light_sequence" -> Icons.Rounded.Lightbulb
+    "schulte_grid" -> Icons.Rounded.GridView
+    "stroop_focus" -> Icons.Rounded.Palette
     else -> Icons.Rounded.SportsEsports
 }
