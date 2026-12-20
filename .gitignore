@@ -9,5 +9,6 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+.kotlin/
 *.keystore
 *.jks
