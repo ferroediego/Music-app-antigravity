@@ -226,8 +226,14 @@
   var lastDashBraking = false;
 
   var menuOpen = false;
-  var passengerLookYaw = 0;
-  var passengerLookPitch = 0;
+  // Free-look smoothed angles across all 3 camera modes
+  var passengerLookYaw = 0, passengerLookPitch = 0;
+  var targetPassengerYaw = 0, targetPassengerPitch = 0;
+  var driverLookYaw = 0, driverLookPitch = 0;
+  var targetDriverYaw = 0, targetDriverPitch = 0;
+  var DEFAULT_ORBIT_PITCH = 0.25;
+  var orbitYaw = 0, orbitPitch = DEFAULT_ORBIT_PITCH;
+  var targetOrbitYaw = 0, targetOrbitPitch = DEFAULT_ORBIT_PITCH;
   var carLaneX = 1.85;
   var targetLaneX = 1.85;
 
@@ -1275,11 +1281,36 @@
     exteriorCarGroup.visible = (cfg.camera === "third");
 
     if (isPassenger) {
-      badgeStatus.textContent = "Passageiro · Piloto automático · Arraste para olhar";
+      badgeStatus.textContent = "Passageiro · Auto · Arraste · 2x centraliza";
     } else if (isDriver) {
-      badgeStatus.textContent = manual ? "1ª Pessoa · Dirigir Manual" : "1ª Pessoa · Piloto automático";
+      badgeStatus.textContent = (manual ? "1ª Pessoa · Manual" : "1ª Pessoa · Auto") + " · Arraste · 2x centraliza";
     } else {
-      badgeStatus.textContent = manual ? "3ª Pessoa · Dirigir Manual" : "3ª Pessoa · Piloto automático";
+      badgeStatus.textContent = (manual ? "3ª Pessoa · Manual" : "3ª Pessoa · Auto") + " · Arraste · 2x centraliza";
+    }
+  }
+
+  function resetCameraLook(mode, immediate) {
+    if (mode === "passenger") {
+      targetPassengerYaw = 0;
+      targetPassengerPitch = 0;
+      if (immediate) { passengerLookYaw = 0; passengerLookPitch = 0; }
+    } else if (mode === "driver") {
+      targetDriverYaw = 0;
+      targetDriverPitch = 0;
+      if (immediate) { driverLookYaw = 0; driverLookPitch = 0; }
+    } else {
+      if (immediate) {
+        orbitYaw = 0;
+        orbitPitch = DEFAULT_ORBIT_PITCH;
+        targetOrbitYaw = 0;
+        targetOrbitPitch = DEFAULT_ORBIT_PITCH;
+      } else {
+        // Wrap current orbitYaw to [-PI, PI] so double-tap glides back via the shortest arc
+        var twoPi = Math.PI * 2;
+        orbitYaw = ((orbitYaw + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+        targetOrbitYaw = 0;
+        targetOrbitPitch = DEFAULT_ORBIT_PITCH;
+      }
     }
   }
 
@@ -1289,8 +1320,7 @@
       if (!btn) return;
       cfg[key] = btn.getAttribute("data-val");
       if (key === "camera") {
-        passengerLookYaw = 0;
-        passengerLookPitch = 0;
+        resetCameraLook(cfg.camera, true);
         reseedRainForCamera();
       }
       if (key === "weather" && cfg.weather === "rain") {
@@ -1318,8 +1348,7 @@
     e.stopPropagation();
     var order = ["passenger", "driver", "third"];
     cfg.camera = order[(order.indexOf(cfg.camera) + 1) % order.length];
-    passengerLookYaw = 0;
-    passengerLookPitch = 0;
+    resetCameraLook(cfg.camera, true);
     reseedRainForCamera();
     syncUi();
   });
@@ -1359,26 +1388,74 @@
   bindHoldControl("btn-brake", "brake", "pedal-btn");
   bindHoldControl("btn-gas", "gas", "pedal-btn");
 
-  // Drag-look inside Passenger window opening
-  var dragging = false, lastX = 0, lastY = 0;
-  canvas.addEventListener("touchstart", function (e) {
+  // Exclusive pointerId Free-Look Camera Drag + Double-Tap Recenter (safe with multi-touch driving!)
+  var lookPointerId = null;
+  var lookLastX = 0, lookLastY = 0;
+  var lookStartX = 0, lookStartY = 0;
+  var lookMoved = false;
+  var lastCanvasTapTime = 0, lastTapX = 0, lastTapY = 0;
+
+  function isUiTarget(el) {
+    return !!(el && el.closest && el.closest("#pulse-hud, #menu-panel, #bottom-bar, #steer-controls, #pedal-controls, button"));
+  }
+
+  canvas.addEventListener("pointerdown", function (e) {
+    if (e.target !== canvas || isUiTarget(e.target)) return;
     if (menuOpen) { menuOpen = false; menuPanel.className = ""; }
-    var t = e.changedTouches[0];
-    dragging = true;
-    lastX = t.clientX;
-    lastY = t.clientY;
-  }, { passive: true });
-  canvas.addEventListener("touchmove", function (e) {
-    if (!dragging) return;
-    var t = e.changedTouches[0];
-    var dx = t.clientX - lastX, dy = t.clientY - lastY;
-    lastX = t.clientX; lastY = t.clientY;
-    if (cfg.camera === "passenger") {
-      passengerLookYaw = Math.max(-0.42, Math.min(0.34, passengerLookYaw - dx * 0.0030));
-      passengerLookPitch = Math.max(-0.14, Math.min(0.28, passengerLookPitch - dy * 0.0028));
+    if (lookPointerId !== null) return; // Already tracking a camera finger; ignore extra fingers
+    lookPointerId = e.pointerId;
+    lookLastX = e.clientX;
+    lookLastY = e.clientY;
+    lookStartX = e.clientX;
+    lookStartY = e.clientY;
+    lookMoved = false;
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     }
-  }, { passive: true });
-  canvas.addEventListener("touchend", function () { dragging = false; }, { passive: true });
+  });
+
+  canvas.addEventListener("pointermove", function (e) {
+    if (e.pointerId !== lookPointerId) return;
+    var dx = e.clientX - lookLastX;
+    var dy = e.clientY - lookLastY;
+    lookLastX = e.clientX;
+    lookLastY = e.clientY;
+    if (Math.hypot(e.clientX - lookStartX, e.clientY - lookStartY) > 6) {
+      lookMoved = true;
+    }
+
+    if (cfg.camera === "passenger") {
+      targetPassengerYaw = Math.max(-0.42, Math.min(0.34, targetPassengerYaw - dx * 0.0032));
+      targetPassengerPitch = Math.max(-0.14, Math.min(0.28, targetPassengerPitch - dy * 0.0028));
+    } else if (cfg.camera === "driver") {
+      targetDriverYaw = Math.max(-0.95, Math.min(0.95, targetDriverYaw - dx * 0.0038));
+      targetDriverPitch = Math.max(-0.22, Math.min(0.42, targetDriverPitch - dy * 0.0032));
+    } else {
+      // 3rd-Person free 360° orbit around car + safe vertical pitch
+      targetOrbitYaw -= dx * 0.0062;
+      targetOrbitPitch = Math.max(-0.04, Math.min(1.05, targetOrbitPitch + dy * 0.0044));
+    }
+  });
+
+  function endLookPointer(e) {
+    if (e.pointerId !== lookPointerId) return;
+    if (!lookMoved && e.type === "pointerup") {
+      var now = performance.now();
+      if (now - lastCanvasTapTime < 300 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 32) {
+        resetCameraLook(cfg.camera, false); // Smoothly glide back to default angle
+        lastCanvasTapTime = 0;
+      } else {
+        lastCanvasTapTime = now;
+        lastTapX = e.clientX;
+        lastTapY = e.clientY;
+      }
+    }
+    lookPointerId = null;
+  }
+
+  canvas.addEventListener("pointerup", endLookPointer);
+  canvas.addEventListener("pointercancel", endLookPointer);
+  canvas.addEventListener("lostpointercapture", endLookPointer);
 
   // Light Passenger Window Frame + Clipped Windshield Streaks (ZERO round head dots!)
   function renderWindowOverlay(dt) {
@@ -1585,18 +1662,38 @@
     smoothWheelAngle += (targetWheelAngle - smoothWheelAngle) * Math.min(1, dt * 11);
     steeringWheelSpin.rotation.z = smoothWheelAngle;
 
-    // Camera positioning
+    // Smooth damped camera positioning across all 3 views
+    var lookDamp = Math.min(1, dt * 9.5);
     camera.rotation.order = "YXZ";
     if (cfg.camera === "third") {
-      camera.position.set(carLaneX * 0.85, 2.55 + roadBounce * 0.45, 6.4);
-      camera.rotation.set(-0.15, 0, 0);
+      orbitYaw += (targetOrbitYaw - orbitYaw) * lookDamp;
+      orbitPitch += (targetOrbitPitch - orbitPitch) * lookDamp;
+      var orbitDist = 6.7;
+      var horiz = Math.cos(orbitPitch) * orbitDist;
+      var camX = carLaneX + Math.sin(orbitYaw) * horiz;
+      var camZ = Math.cos(orbitYaw) * horiz;
+      var camY = Math.max(0.9, 0.92 + Math.sin(orbitPitch) * orbitDist + roadBounce * 0.45);
+      camera.position.set(camX, camY, camZ);
+      camera.lookAt(carLaneX, 0.88 + roadBounce * 0.35, 0);
     } else if (cfg.camera === "driver") {
+      driverLookYaw += (targetDriverYaw - driverLookYaw) * lookDamp;
+      driverLookPitch += (targetDriverPitch - driverLookPitch) * lookDamp;
       camera.position.set(carLaneX - 0.34, 1.30 + roadBounce * 0.75, 0.08);
-      camera.rotation.set(-0.07, -steerDelta * 0.010, 0);
+      camera.rotation.set(
+        -0.07 + driverLookPitch,
+        -steerDelta * 0.010 + driverLookYaw,
+        0
+      );
     } else {
+      passengerLookYaw += (targetPassengerYaw - passengerLookYaw) * lookDamp;
+      passengerLookPitch += (targetPassengerPitch - passengerLookPitch) * lookDamp;
       camera.position.set(carLaneX + 0.44, 1.42 + roadBounce * 0.85, 0.65);
       var gentleDrift = Math.sin(totalTime * 0.22) * 0.028;
-      camera.rotation.set(0.05 + passengerLookPitch, -0.62 + passengerLookYaw + gentleDrift, 0);
+      camera.rotation.set(
+        0.05 + passengerLookPitch,
+        -0.62 + passengerLookYaw + gentleDrift,
+        0
+      );
     }
 
     // Drift sky clouds & keep sky dome centered on camera
