@@ -745,6 +745,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsRepo.setVisualizerReactiveAudio(enabled) }
     }
 
+    fun setTrackTitleDisplayMode(mode: com.personal.musicapp.data.prefs.TrackTitleDisplayMode) {
+        viewModelScope.launch { prefsRepo.setTrackTitleDisplayMode(mode) }
+    }
+
     // --- Smart Playlists (DataStore JSON) ---
     fun saveSmartPlaylist(definition: SmartPlaylistDefinition) {
         viewModelScope.launch {

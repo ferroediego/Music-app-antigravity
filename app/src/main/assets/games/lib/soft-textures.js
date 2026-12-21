@@ -224,6 +224,36 @@
     return track(tex);
   }
 
+  /**
+   * Soft oval sakura petal / autumn leaf sprite texture (tinted via PointsMaterial vertex/material color).
+   */
+  function makePetalTexture() {
+    var c = document.createElement("canvas");
+    c.width = 48;
+    c.height = 48;
+    var ctx = c.getContext("2d");
+    ctx.save();
+    ctx.translate(24, 24);
+    ctx.rotate(-0.45);
+    var g = ctx.createRadialGradient(-2, -3, 2, 0, 0, 20);
+    g.addColorStop(0.0, "rgba(255,255,255,1.0)");
+    g.addColorStop(0.62, "rgba(255,255,255,0.92)");
+    g.addColorStop(1.0, "rgba(255,255,255,0.0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 10.5, 17.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Subtle petal notch at tip for delicate sakura silhouette
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath();
+    ctx.arc(0, -16.5, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    var tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return track(tex);
+  }
+
   function disposeAll() {
     for (var i = 0; i < trackedTextures.length; i++) {
       try {
@@ -244,6 +274,7 @@
     makeDetailedGrassTexture: makeDetailedGrassTexture,
     makeAsphaltTexture: makeAsphaltTexture,
     makeAuroraTexture: makeAuroraTexture,
+    makePetalTexture: makePetalTexture,
     disposeAll: disposeAll
   };
 })();

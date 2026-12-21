@@ -29,7 +29,8 @@ object BackupSerializer {
             "lockScreenPickerEnabled" to MinimalJson.of(p.lockScreenPickerEnabled),
             "lockScreenAutoOpenOnScreenOn" to MinimalJson.of(p.lockScreenAutoOpenOnScreenOn),
             "visualizerStyle" to MinimalJson.of(p.visualizerStyle),
-            "visualizerReactiveAudio" to MinimalJson.of(p.visualizerReactiveAudio)
+            "visualizerReactiveAudio" to MinimalJson.of(p.visualizerReactiveAudio),
+            "trackTitleDisplayMode" to MinimalJson.of(p.trackTitleDisplayMode)
         )
 
         val root = MinimalJson.jsonObjOf(
@@ -330,7 +331,8 @@ object BackupSerializer {
                 lockScreenPickerEnabled = pObj.bool("lockScreenPickerEnabled") ?: false,
                 lockScreenAutoOpenOnScreenOn = pObj.bool("lockScreenAutoOpenOnScreenOn") ?: false,
                 visualizerStyle = pObj.str("visualizerStyle") ?: BackupPreferences().visualizerStyle,
-                visualizerReactiveAudio = pObj.bool("visualizerReactiveAudio") ?: false
+                visualizerReactiveAudio = pObj.bool("visualizerReactiveAudio") ?: false,
+                trackTitleDisplayMode = pObj.str("trackTitleDisplayMode") ?: BackupPreferences().trackTitleDisplayMode
             )
         } else {
             BackupPreferences()

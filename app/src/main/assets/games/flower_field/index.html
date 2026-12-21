@@ -87,6 +87,15 @@
 
 <div id="menu-panel">
   <div>
+    <div class="sec-title">Árvores / Estação</div>
+    <div class="chip-row" id="tree-chips">
+      <button class="chip active" data-val="sakura">🌸 Cerejeira</button>
+      <button class="chip" data-val="summer">Verão</button>
+      <button class="chip" data-val="autumn">Outono</button>
+      <button class="chip" data-val="winter">Inverno</button>
+    </div>
+  </div>
+  <div>
     <div class="sec-title">Horário</div>
     <div class="chip-row" id="time-chips">
       <button class="chip" data-val="morning">Manhã</button>
@@ -137,6 +146,7 @@
 
   // State
   var settings = {
+    treeStyle: "sakura",
     time: "afternoon",
     weather: "clear",
     skyStyle: "realistic"
@@ -157,8 +167,9 @@
   var sitting = false;
   var sitUiVisible = true;
   var menuOpen = false;
-  var playerX = 0, playerZ = 4;
-  var yaw = 0, pitch = 0.04;
+  // Spawn facing the majestic centerpiece tree at (0, 0), never inside its trunk
+  var playerX = 0, playerZ = 9.5;
+  var yaw = 0, pitch = 0.08;
   var eyeHeight = 1.72;
   var walkBob = 0;
 
@@ -175,10 +186,10 @@
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 
   var scene = new THREE.Scene();
-  var fog = new THREE.FogExp2(0x9ec5e6, 0.011);
+  var fog = new THREE.FogExp2(0x9ec5e6, 0.0085);
   scene.fog = fog;
 
-  var camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 185);
+  var camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 210);
 
   // Lights
   var hemiLight = new THREE.HemisphereLight(0xcbe8ff, 0x4c7c48, 0.95);
@@ -196,8 +207,8 @@
     );
   }
 
-  // Detailed Organic Grass Terrain (256x256 procedural blades & patches)
-  var terrainGeo = new THREE.PlaneGeometry(144, 144, 42, 42);
+  // Expanded Organic Grass Terrain (184x184 so players can walk freely among garden trees)
+  var terrainGeo = new THREE.PlaneGeometry(184, 184, 48, 48);
   terrainGeo.rotateX(-Math.PI / 2);
   var posAttr = terrainGeo.attributes.position;
   for (var vi = 0; vi < posAttr.count; vi++) {
@@ -219,7 +230,7 @@
   var skyCtx = skyCanvas.getContext("2d");
   var skyTex = softTex.track(new THREE.CanvasTexture(skyCanvas));
   var skyMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(128, 20, 14),
+    new THREE.SphereGeometry(155, 20, 14),
     new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
   );
   scene.add(skyMesh);
@@ -324,10 +335,108 @@
   }
   scene.add(cloudGroup);
 
-  // Multi-Tier Rounded Low-Poly Horizon Trees (InstancedMesh for ultra-low draw calls)
-  var treeCount = isBalanced ? 46 : 28;
+  // --- Seasonal Tree Styles Palette (sakura default, zero realloc on switch!) ---
+  var TREE_STYLES = {
+    sakura: {
+      bark: 0x5b3d35,
+      leaves: [0xffb7d5, 0xff8fb8, 0xffd1e6, 0xf778a8, 0xffe3f0],
+      particleColor: 0xffb7d5,
+      particleEnabled: true,
+      particleSize: 0.44,
+      particleFallSpeed: 1.35,
+      particleSway: 1.15
+    },
+    summer: {
+      bark: 0x6b4d38,
+      leaves: [0x3c7d48, 0x478c52, 0x356f42, 0x519657],
+      particleColor: 0x8fd175,
+      particleEnabled: false,
+      particleSize: 0.36,
+      particleFallSpeed: 1.2,
+      particleSway: 0.9
+    },
+    autumn: {
+      bark: 0x5c3e2c,
+      leaves: [0xd96b27, 0xe89b2d, 0xc9422c, 0xf2bd42],
+      particleColor: 0xeb8d2e,
+      particleEnabled: true,
+      particleSize: 0.42,
+      particleFallSpeed: 1.55,
+      particleSway: 1.4
+    },
+    winter: {
+      bark: 0x544b48,
+      leaves: [0xdbeafe, 0x93b5c6, 0x648794, 0xf1f5f9],
+      particleColor: 0xf1f5f9,
+      particleEnabled: false,
+      particleSize: 0.32,
+      particleFallSpeed: 1.0,
+      particleSway: 0.8
+    }
+  };
+
+  // --- Majestic Centerpiece Tree at (0, 0) ---
+  var centerTreeY = terrainHeight(0, 0);
+  var centerTrunkMat = new THREE.MeshLambertMaterial({ color: TREE_STYLES.sakura.bark });
+  var centerTreeGroup = new THREE.Group();
+  centerTreeGroup.position.set(0, centerTreeY, 0);
+
+  // Thick tapered main trunk
+  var mainTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.92, 5.2, 8), centerTrunkMat);
+  mainTrunk.position.set(0, 2.4, 0);
+  centerTreeGroup.add(mainTrunk);
+
+  // Subtle exposed roots grounded into terrain
+  for (var rt = 0; rt < 4; rt++) {
+    var rAng = (rt / 4) * Math.PI * 2 + 0.4;
+    var rootMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 2.0, 5), centerTrunkMat);
+    rootMesh.position.set(Math.cos(rAng) * 0.78, 0.35, Math.sin(rAng) * 0.78);
+    rootMesh.rotation.z = -Math.cos(rAng) * 0.92;
+    rootMesh.rotation.x = Math.sin(rAng) * 0.92;
+    centerTreeGroup.add(rootMesh);
+  }
+
+  // 3 graceful spreading branches
+  var branchConfigs = [
+    { px: -1.45, py: 4.55, pz: 0.45, rx: 0.25, rz: 0.82, h: 3.6, rTop: 0.16, rBot: 0.32 },
+    { px: 1.55,  py: 4.75, pz: -0.35, rx: -0.22, rz: -0.78, h: 3.8, rTop: 0.17, rBot: 0.33 },
+    { px: 0.25,  py: 4.90, pz: 1.25, rx: 0.72, rz: -0.18, h: 3.1, rTop: 0.15, rBot: 0.28 }
+  ];
+  for (var bc = 0; bc < branchConfigs.length; bc++) {
+    var b = branchConfigs[bc];
+    var brMesh = new THREE.Mesh(new THREE.CylinderGeometry(b.rTop, b.rBot, b.h, 6), centerTrunkMat);
+    brMesh.position.set(b.px, b.py, b.pz);
+    brMesh.rotation.set(b.rx, 0, b.rz);
+    centerTreeGroup.add(brMesh);
+  }
+
+  // Lush 6-cluster layered canopy (airy and inviting to sit beneath)
+  var centerCanopyClusters = [];
+  var clusterSpecs = [
+    { x: 0.0,  y: 6.95, z: 0.0,   sx: 3.55, sy: 1.85, sz: 3.35, shade: 1.00 },
+    { x: -2.6, y: 5.85, z: 0.85,  sx: 2.55, sy: 1.50, sz: 2.45, shade: 0.94 },
+    { x: 2.75, y: 6.05, z: -0.65, sx: 2.70, sy: 1.55, sz: 2.40, shade: 0.98 },
+    { x: 0.45, y: 6.00, z: 2.35,  sx: 2.35, sy: 1.42, sz: 2.25, shade: 1.04 },
+    { x: -0.6, y: 6.20, z: -2.30, sx: 2.45, sy: 1.48, sz: 2.30, shade: 0.92 },
+    { x: 0.15, y: 8.10, z: -0.10, sx: 2.40, sy: 1.35, sz: 2.35, shade: 1.08 }
+  ];
+  var centerCanopyGeo = new THREE.IcosahedronGeometry(1.0, 1);
+  for (var cc = 0; cc < clusterSpecs.length; cc++) {
+    var cs = clusterSpecs[cc];
+    var cMat = new THREE.MeshLambertMaterial({ color: TREE_STYLES.sakura.leaves[cc % TREE_STYLES.sakura.leaves.length] });
+    var cMesh = new THREE.Mesh(centerCanopyGeo, cMat);
+    cMesh.position.set(cs.x, cs.y, cs.z);
+    cMesh.scale.set(cs.sx, cs.sy, cs.sz);
+    cMesh.rotation.set(cc * 0.35, cc * 0.9, cc * 0.2);
+    centerTreeGroup.add(cMesh);
+    centerCanopyClusters.push({ mat: cMat, idx: cc, shade: cs.shade });
+  }
+  scene.add(centerTreeGroup);
+
+  // Multi-Tier Rounded Low-Poly Garden Trees (InstancedMesh across walkable garden & horizon)
+  var treeCount = isBalanced ? 64 : 40;
   var trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 2.6, 5);
-  var trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4d38 });
+  var trunkMat = new THREE.MeshLambertMaterial({ color: TREE_STYLES.sakura.bark });
   var foliageGeo = new THREE.IcosahedronGeometry(1.0, 0);
   var foliageMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 
@@ -335,16 +444,24 @@
   var canopyInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCount * 3);
   var dummy = new THREE.Object3D();
   var tmpColor = new THREE.Color();
-  var treeLeafPalette = [0x3c7d48, 0x478c52, 0x356f42, 0x519657];
+  var treeColliders = [];
+  var treeTierShades = [];
 
   for (var ti = 0; ti < treeCount; ti++) {
-    var ang = (ti / treeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
-    var dist = 30 + Math.random() * 25;
-    var tx = Math.cos(ang) * dist;
-    var tz = Math.sin(ang) * dist;
+    var tx = 0, tz = 0;
+    var tries = 0;
+    do {
+      var ang = (ti / treeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
+      var dist = 18 + Math.random() * 50;
+      tx = Math.cos(ang) * dist;
+      tz = Math.sin(ang) * dist;
+      tries++;
+    } while (tries < 12 && Math.hypot(tx - 0, tz - 9.5) < 5.2);
+
     var ty = terrainHeight(tx, tz);
-    var scale = 0.85 + Math.random() * 0.85;
+    var scale = 0.85 + Math.random() * 0.92;
     var rotY = Math.random() * Math.PI * 2;
+    treeColliders.push({ x: tx, z: tz, r: 0.72 * scale + 0.32 });
 
     dummy.position.set(tx, ty + 1.2 * scale, tz);
     dummy.rotation.set(0, rotY, 0);
@@ -358,7 +475,6 @@
       { y: 3.85, sx: 1.48, sy: 1.18, sz: 1.42, ox: -0.22, oz: 0.15, shade: 1.00 },
       { y: 4.65, sx: 1.05, sy: 0.92, sz: 1.02, ox: 0.08, oz: 0.05, shade: 1.08 }
     ];
-    var baseHex = treeLeafPalette[ti % treeLeafPalette.length];
     for (var k = 0; k < 3; k++) {
       var idx = ti * 3 + k;
       var tr = tiers[k];
@@ -367,16 +483,72 @@
       dummy.scale.set(tr.sx * scale, tr.sy * scale, tr.sz * scale);
       dummy.updateMatrix();
       canopyInst.setMatrixAt(idx, dummy.matrix);
-
-      tmpColor.setHex(baseHex).multiplyScalar(tr.shade);
-      canopyInst.setColorAt(idx, tmpColor);
+      treeTierShades.push({ treeIdx: ti, shade: tr.shade });
     }
   }
   trunkInst.instanceMatrix.needsUpdate = true;
   canopyInst.instanceMatrix.needsUpdate = true;
-  if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
   scene.add(trunkInst);
   scene.add(canopyInst);
+
+  // --- Falling Sakura Petals / Autumn Leaves (drifting around centerpiece tree & player) ---
+  var petalCount = isBalanced ? 190 : 110;
+  var petalPos = new Float32Array(petalCount * 3);
+  var petalMeta = [];
+  for (var pi = 0; pi < petalCount; pi++) {
+    var aroundCenter = pi < Math.floor(petalCount * 0.55);
+    var pr = aroundCenter ? (1.2 + Math.random() * 8.5) : (1.5 + Math.random() * 24.0);
+    var pa = Math.random() * Math.PI * 2;
+    var ppx = Math.cos(pa) * pr;
+    var ppz = Math.sin(pa) * pr;
+    var ppy = aroundCenter ? (1.0 + Math.random() * 8.5) : (0.8 + Math.random() * 14.0);
+    petalPos[pi * 3] = ppx;
+    petalPos[pi * 3 + 1] = ppy;
+    petalPos[pi * 3 + 2] = ppz;
+    petalMeta.push({
+      aroundCenter: aroundCenter,
+      phase: Math.random() * Math.PI * 2,
+      driftSpd: 0.65 + Math.random() * 0.75,
+      fallMul: 0.72 + Math.random() * 0.62
+    });
+  }
+  var petalGeoP = new THREE.BufferGeometry();
+  petalGeoP.setAttribute("position", new THREE.BufferAttribute(petalPos, 3));
+  var petalMatP = new THREE.PointsMaterial({
+    map: softTex.makePetalTexture(),
+    color: TREE_STYLES.sakura.particleColor,
+    size: TREE_STYLES.sakura.particleSize,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false
+  });
+  var fallingPetals = new THREE.Points(petalGeoP, petalMatP);
+  fallingPetals.visible = true;
+  scene.add(fallingPetals);
+
+  function applyTreeStyle() {
+    var st = TREE_STYLES[settings.treeStyle] || TREE_STYLES.sakura;
+    centerTrunkMat.color.setHex(st.bark);
+    trunkMat.color.setHex(st.bark);
+
+    for (var cc = 0; cc < centerCanopyClusters.length; cc++) {
+      var cl = centerCanopyClusters[cc];
+      tmpColor.setHex(st.leaves[cl.idx % st.leaves.length]).multiplyScalar(cl.shade);
+      cl.mat.color.copy(tmpColor);
+    }
+
+    for (var i = 0; i < treeTierShades.length; i++) {
+      var meta = treeTierShades[i];
+      var baseHex = st.leaves[meta.treeIdx % st.leaves.length];
+      tmpColor.setHex(baseHex).multiplyScalar(meta.shade);
+      canopyInst.setColorAt(i, tmpColor);
+    }
+    if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+
+    fallingPetals.visible = st.particleEnabled;
+    petalMatP.color.setHex(st.particleColor);
+    petalMatP.size = st.particleSize;
+  }
 
   // --- Delicate Stylized 5-Petal Wildflowers (InstancedMesh — NO mushroom/lollipop blocks!) ---
   function buildFivePetalGeometry() {
@@ -425,7 +597,7 @@
     return g;
   }
 
-  var flowerCount = isBalanced ? 480 : 240;
+  var flowerCount = isBalanced ? 560 : 280;
   var stemGeo = new THREE.CylinderGeometry(0.010, 0.017, 0.54, 4);
   stemGeo.translate(0, 0.27, 0);
   var stemMat = new THREE.MeshLambertMaterial({ color: 0x459c4b });
@@ -450,7 +622,7 @@
   var flowers = [];
 
   for (var fi = 0; fi < flowerCount; fi++) {
-    var rad = Math.sqrt(Math.random()) * 27.5;
+    var rad = 3.2 + Math.sqrt(Math.random()) * 50.8;
     var fa = Math.random() * Math.PI * 2;
     var fx = Math.cos(fa) * rad;
     var fz = Math.sin(fa) * rad;
@@ -644,6 +816,7 @@
 
   function syncChipHighlight() {
     var sets = [
+      ["tree-chips", settings.treeStyle],
       ["time-chips", settings.time],
       ["weather-chips", settings.weather],
       ["sky-chips", settings.skyStyle]
@@ -661,15 +834,16 @@
     standPill.style.background = accentColor;
   }
 
-  function bindChipGroup(id, key) {
+  function bindChipGroup(id, key, onChange) {
     document.getElementById(id).addEventListener("click", function (e) {
       var btn = e.target.closest(".chip");
       if (!btn) return;
       settings[key] = btn.getAttribute("data-val");
       syncChipHighlight();
-      applyAtmosphere();
+      if (onChange) onChange(); else applyAtmosphere();
     });
   }
+  bindChipGroup("tree-chips", "treeStyle", applyTreeStyle);
   bindChipGroup("time-chips", "time");
   bindChipGroup("weather-chips", "weather");
   bindChipGroup("sky-chips", "skyStyle");
@@ -825,6 +999,7 @@
   });
 
   syncChipHighlight();
+  applyTreeStyle();
   applyAtmosphere();
 
   // Main FPS-capped Animation Loop
@@ -851,7 +1026,7 @@
     eyeHeight += (targetEye - eyeHeight) * Math.min(1, dt * 4.5);
 
     if (!sitting && (Math.abs(joyVecX) > 0.04 || Math.abs(joyVecY) > 0.04)) {
-      var speed = 4.6;
+      var speed = 5.2;
       var sinY = Math.sin(yaw);
       var cosY = Math.cos(yaw);
       var forwardX = -sinY;
@@ -862,10 +1037,34 @@
       playerX += (rightX * joyVecX - forwardX * joyVecY) * speed * dt;
       playerZ += (rightZ * joyVecX - forwardZ * joyVecY) * speed * dt;
 
+      // Soft cylindrical collision around majestic centerpiece tree at (0, 0)
+      var centerDist = Math.hypot(playerX, playerZ);
+      if (centerDist < 1.65) {
+        if (centerDist < 0.001) {
+          playerZ = 1.65;
+        } else {
+          playerX = (playerX / centerDist) * 1.65;
+          playerZ = (playerZ / centerDist) * 1.65;
+        }
+      }
+
+      // Soft trunk collision for walkable garden trees
+      for (var tci = 0; tci < treeColliders.length; tci++) {
+        var tc = treeColliders[tci];
+        var dxT = playerX - tc.x;
+        var dzT = playerZ - tc.z;
+        var dtDist = Math.hypot(dxT, dzT);
+        if (dtDist < tc.r && dtDist > 0.001) {
+          playerX = tc.x + (dxT / dtDist) * tc.r;
+          playerZ = tc.z + (dzT / dtDist) * tc.r;
+        }
+      }
+
+      // Expanded invisible wall (58m) so players can walk freely among all garden trees
       var d = Math.hypot(playerX, playerZ);
-      if (d > 23.5) {
-        playerX = (playerX / d) * 23.5;
-        playerZ = (playerZ / d) * 23.5;
+      if (d > 58.0) {
+        playerX = (playerX / d) * 58.0;
+        playerZ = (playerZ / d) * 58.0;
       }
       walkBob += dt * 7.5;
     }
@@ -916,13 +1115,42 @@
     // Drift clouds
     for (var ci = 0; ci < clouds.length; ci++) {
       clouds[ci].group.position.x += clouds[ci].speed * dt;
-      if (clouds[ci].group.position.x > 68) clouds[ci].group.position.x = -68;
+      if (clouds[ci].group.position.x > 84) clouds[ci].group.position.x = -84;
     }
 
     // Animate dual Aurora curtains when active
     if (auroraMain.mat.opacity > 0.01) {
       animateAuroraRibbon(auroraMain, 0, 0.78, 3.6);
       animateAuroraRibbon(auroraSub, 2.1, 0.62, 2.8);
+    }
+
+    // Animate falling sakura petals / autumn leaves
+    if (fallingPetals.visible) {
+      var activeStyle = TREE_STYLES[settings.treeStyle] || TREE_STYLES.sakura;
+      var pp = petalGeoP.attributes.position;
+      for (var pi = 0; pi < petalCount; pi++) {
+        var pm = petalMeta[pi];
+        var tP = elapsedTotal * pm.driftSpd + pm.phase;
+        var px = pp.getX(pi) + (Math.sin(tP) * activeStyle.particleSway + 0.45) * dt;
+        var py = pp.getY(pi) - activeStyle.particleFallSpeed * pm.fallMul * dt;
+        var pz = pp.getZ(pi) + (Math.cos(tP * 0.8) * activeStyle.particleSway * 0.7) * dt;
+        var floorHere = terrainHeight(px, pz) + 0.08;
+        if (py < floorHere) {
+          if (pm.aroundCenter) {
+            var cAng = Math.random() * Math.PI * 2;
+            var cRad = 0.8 + Math.random() * 6.5;
+            px = Math.cos(cAng) * cRad;
+            pz = Math.sin(cAng) * cRad;
+            py = centerTreeY + 5.8 + Math.random() * 3.4;
+          } else {
+            px = playerX + (Math.random() - 0.5) * 34;
+            pz = playerZ + (Math.random() - 0.5) * 34;
+            py = terrainHeight(px, pz) + 7.5 + Math.random() * 7.5;
+          }
+        }
+        pp.setXYZ(pi, px, py, pz);
+      }
+      pp.needsUpdate = true;
     }
 
     // Gentle angled Rain particles recycled around player

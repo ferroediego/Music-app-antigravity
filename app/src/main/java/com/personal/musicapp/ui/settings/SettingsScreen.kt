@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.personal.musicapp.data.prefs.GameQualityMode
 import com.personal.musicapp.data.prefs.ThemeMode
+import com.personal.musicapp.data.prefs.TrackTitleDisplayMode
 import com.personal.musicapp.data.prefs.UserPreferences
 import com.personal.musicapp.data.prefs.VisualizerStyle
 import com.personal.musicapp.ui.theme.PresetAccents
@@ -68,6 +69,7 @@ fun SettingsScreen(
     onSelectGameQuality: (GameQualityMode) -> Unit,
     onSelectVisualizerStyle: (VisualizerStyle) -> Unit = {},
     onToggleVisualizerReactiveAudio: (Boolean) -> Unit = {},
+    onSelectTrackTitleDisplayMode: (TrackTitleDisplayMode) -> Unit = {},
     onRequestRecordAudioPermission: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
@@ -118,6 +120,33 @@ fun SettingsScreen(
                             selected = preferences.themeMode == mode,
                             onClick = { onSelectThemeMode(mode) },
                             label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = "Nomes longos das músicas",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Escolha entre cortar com reticências, rolar horizontalmente ou expandir em várias linhas.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TrackTitleDisplayMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = preferences.trackTitleDisplayMode == mode,
+                            onClick = { onSelectTrackTitleDisplayMode(mode) },
+                            label = { Text(mode.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }

@@ -70,8 +70,10 @@ import com.personal.musicapp.data.model.StatsAggregator
 import com.personal.musicapp.data.model.StatsPeriodType
 import com.personal.musicapp.data.model.StatsSnapshot
 import com.personal.musicapp.data.model.Track
+import com.personal.musicapp.data.prefs.TrackTitleDisplayMode
 import com.personal.musicapp.ui.components.ArtworkImage
 import com.personal.musicapp.ui.components.MultiSelectActionBar
+import com.personal.musicapp.ui.components.TrackTitleText
 import com.personal.musicapp.ui.components.formatDuration
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -90,6 +92,7 @@ fun StatsScreen(
     allTracks: List<Track>,
     trackMoods: Map<Long, Set<MoodCategory>>,
     moodCheckIns: List<MoodCheckInEntity>,
+    titleDisplayMode: TrackTitleDisplayMode = TrackTitleDisplayMode.EXPANDED,
     onPlayTracks: (List<Track>, Int) -> Unit,
     onOpenTrackInfo: (Track) -> Unit,
     onOpenMoodTagger: (Track) -> Unit,
@@ -163,7 +166,11 @@ fun StatsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Mais tocadas", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = "Mais tocadas",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
                 Text(
                     text = "Regra dos 50% · ${snapshot.totalPlayCount} reproduções · ${StatsAggregator.formatTotalTimeHms(snapshot.totalListenedMs)}",
                     style = MaterialTheme.typography.labelMedium,
@@ -518,11 +525,11 @@ fun StatsScreen(
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
+                                        TrackTitleText(
                                             text = item.title,
+                                            mode = titleDisplayMode,
                                             style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            color = MaterialTheme.colorScheme.onBackground
                                         )
                                         Text(
                                             text = item.artist,
@@ -574,7 +581,8 @@ fun StatsScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.MoreVert,
-                                                    contentDescription = "Mais opções"
+                                                    contentDescription = "Mais opções",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             DropdownMenu(
@@ -649,6 +657,7 @@ fun StatsScreen(
                                             Text(
                                                 text = artist.artistName,
                                                 style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onBackground,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -712,11 +721,11 @@ fun StatsScreen(
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(
+                                            TrackTitleText(
                                                 text = track?.title ?: entry.trackTitle,
+                                                mode = titleDisplayMode,
                                                 style = MaterialTheme.typography.titleMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                color = MaterialTheme.colorScheme.onBackground
                                             )
                                             Text(
                                                 text = track?.artist ?: entry.trackArtist,

@@ -264,11 +264,12 @@ fun AppNavigation(
         isPlayerExpanded = false
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.fillMaxSize()
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         // Main Tab Area with smooth iOS-style directional slide + fade
         val tabEnterOffsetPx = with(density) { 48.dp.roundToPx() }
         val tabExitOffsetPx = with(density) { 36.dp.roundToPx() }
@@ -315,6 +316,8 @@ fun AppNavigation(
                     onToggleHideSmartPlaylist = viewModel::toggleHideSmartPlaylist,
                     onRestoreDefaultSmartPlaylists = viewModel::restoreDefaultSmartPlaylists,
                     currentUserMood = currentUserMood,
+                    titleDisplayMode = preferences.trackTitleDisplayMode,
+                    onSelectTitleDisplayMode = viewModel::setTrackTitleDisplayMode,
                     modifier = contentModifier
                 )
 
@@ -408,6 +411,7 @@ fun AppNavigation(
                     allTracks = libraryState.allTracks,
                     trackMoods = libraryState.trackMoods,
                     moodCheckIns = libraryState.moodCheckIns,
+                    titleDisplayMode = preferences.trackTitleDisplayMode,
                     onPlayTracks = playAndOpenPlayer,
                     onOpenTrackInfo = { trackForInfoDialogId = it.id },
                     onOpenMoodTagger = { trackForMoodTagger = it },
@@ -432,6 +436,7 @@ fun AppNavigation(
                     onSelectGameQuality = viewModel::setGameQualityMode,
                     onSelectVisualizerStyle = viewModel::setVisualizerStyle,
                     onToggleVisualizerReactiveAudio = viewModel::setVisualizerReactiveAudio,
+                    onSelectTrackTitleDisplayMode = viewModel::setTrackTitleDisplayMode,
                     onRequestRecordAudioPermission = onRequestRecordAudioPermission,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
@@ -589,6 +594,7 @@ fun AppNavigation(
                     currentTab = AppDestination.LAB
                 }
             )
+        }
         }
     }
 

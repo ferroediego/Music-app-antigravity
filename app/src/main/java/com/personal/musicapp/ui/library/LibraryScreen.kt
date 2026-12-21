@@ -99,11 +99,13 @@ import com.personal.musicapp.data.model.SmartPlaylistDefinition
 import com.personal.musicapp.data.model.SmartPlaylistWithTracks
 import com.personal.musicapp.data.model.Track
 import com.personal.musicapp.data.model.TrackSortOrder
+import com.personal.musicapp.data.prefs.TrackTitleDisplayMode
 import com.personal.musicapp.ui.LibraryUiState
 import com.personal.musicapp.ui.PlaylistWithTracks
 import com.personal.musicapp.ui.components.ArtworkImage
 import com.personal.musicapp.ui.components.BentoCard
 import com.personal.musicapp.ui.components.MultiSelectActionBar
+import com.personal.musicapp.ui.components.TrackTitleText
 import com.personal.musicapp.ui.components.formatDuration
 
 private enum class LibraryTab(val label: String) {
@@ -142,6 +144,8 @@ fun LibraryScreen(
     onToggleHideSmartPlaylist: (String) -> Unit = {},
     onRestoreDefaultSmartPlaylists: () -> Unit = {},
     currentUserMood: MoodCategory? = null,
+    titleDisplayMode: TrackTitleDisplayMode = TrackTitleDisplayMode.EXPANDED,
+    onSelectTitleDisplayMode: (TrackTitleDisplayMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(LibraryTab.TRACKS) }
@@ -383,6 +387,7 @@ fun LibraryScreen(
                     tracks = displayTracks,
                     currentTrackId = currentTrackId,
                     favoriteIds = libraryState.favoriteIds,
+                    titleDisplayMode = titleDisplayMode,
                     trackMoods = libraryState.trackMoods,
                     emptyText = if (onlyFavorites) {
                         "Nenhuma música favorita ainda."
@@ -419,6 +424,7 @@ fun LibraryScreen(
                         tracks = activeFolder.tracks,
                         currentTrackId = currentTrackId,
                         favoriteIds = libraryState.favoriteIds,
+                    titleDisplayMode = titleDisplayMode,
                         trackMoods = libraryState.trackMoods,
                         onBack = { selectedFolderPath = null },
                         onOpenSort = { showSortSheet = true },
@@ -491,6 +497,7 @@ fun LibraryScreen(
                         tracks = activeAlbum.tracks,
                         currentTrackId = currentTrackId,
                         favoriteIds = libraryState.favoriteIds,
+                    titleDisplayMode = titleDisplayMode,
                         trackMoods = libraryState.trackMoods,
                         onBack = { selectedAlbumId = null },
                         onOpenSort = { showSortSheet = true },
@@ -563,6 +570,7 @@ fun LibraryScreen(
                         tracks = activeArtist.tracks,
                         currentTrackId = currentTrackId,
                         favoriteIds = libraryState.favoriteIds,
+                    titleDisplayMode = titleDisplayMode,
                         trackMoods = libraryState.trackMoods,
                         onBack = { selectedArtistName = null },
                         onOpenSort = { showSortSheet = true },
@@ -639,6 +647,7 @@ fun LibraryScreen(
                             tracks = activeSmart.tracks,
                             currentTrackId = currentTrackId,
                             favoriteIds = libraryState.favoriteIds,
+                    titleDisplayMode = titleDisplayMode,
                             trackMoods = libraryState.trackMoods,
                             onBack = { selectedSmartPlaylistId = null },
                             onOpenSort = { showSortSheet = true },
@@ -663,6 +672,7 @@ fun LibraryScreen(
                             tracks = activePlaylist.tracks,
                             currentTrackId = currentTrackId,
                             favoriteIds = libraryState.favoriteIds,
+                    titleDisplayMode = titleDisplayMode,
                             trackMoods = libraryState.trackMoods,
                             onBack = { selectedPlaylistId = null },
                             onOpenSort = { showSortSheet = true },
@@ -900,6 +910,26 @@ fun LibraryScreen(
                         }
                     }
                 }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Text(
+                    text = "Exibição dos nomes das músicas",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TrackTitleDisplayMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = titleDisplayMode == mode,
+                            onClick = { onSelectTitleDisplayMode(mode) },
+                            label = { Text(mode.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
             }
         }
@@ -954,6 +984,7 @@ private fun DrillDownTrackList(
     tracks: List<Track>,
     currentTrackId: Long?,
     favoriteIds: Set<Long>,
+    titleDisplayMode: TrackTitleDisplayMode = TrackTitleDisplayMode.EXPANDED,
     trackMoods: Map<Long, Set<MoodCategory>>,
     onBack: () -> Unit,
     onOpenSort: () -> Unit,
@@ -1080,6 +1111,7 @@ private fun DrillDownTrackList(
             tracks = tracks,
             currentTrackId = currentTrackId,
             favoriteIds = favoriteIds,
+            titleDisplayMode = titleDisplayMode,
             trackMoods = trackMoods,
             emptyText = "Nenhuma faixa nesta lista.",
             selectionMode = selectionMode,
@@ -1107,6 +1139,7 @@ private fun TrackListContent(
     tracks: List<Track>,
     currentTrackId: Long?,
     favoriteIds: Set<Long>,
+    titleDisplayMode: TrackTitleDisplayMode = TrackTitleDisplayMode.EXPANDED,
     trackMoods: Map<Long, Set<MoodCategory>>,
     emptyText: String,
     selectionMode: Boolean = false,
@@ -1178,13 +1211,12 @@ private fun TrackListContent(
                 Spacer(Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    TrackTitleText(
                         text = track.title,
+                        mode = titleDisplayMode,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(2.dp))
                     Row(
@@ -1232,7 +1264,8 @@ private fun TrackListContent(
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Opções"
+                            contentDescription = "Opções",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     DropdownMenu(

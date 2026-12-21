@@ -4,6 +4,7 @@ import com.personal.musicapp.data.model.SmartPlaylistDefinition
 import com.personal.musicapp.data.model.TrackSortOrder
 import com.personal.musicapp.data.prefs.GameQualityMode
 import com.personal.musicapp.data.prefs.ThemeMode
+import com.personal.musicapp.data.prefs.TrackTitleDisplayMode
 import com.personal.musicapp.data.prefs.UserPreferences
 import com.personal.musicapp.data.prefs.VisualizerStyle
 
@@ -115,7 +116,8 @@ data class BackupPreferences(
     val lockScreenPickerEnabled: Boolean = false,
     val lockScreenAutoOpenOnScreenOn: Boolean = false,
     val visualizerStyle: String = VisualizerStyle.BARS.name,
-    val visualizerReactiveAudio: Boolean = false
+    val visualizerReactiveAudio: Boolean = false,
+    val trackTitleDisplayMode: String = TrackTitleDisplayMode.EXPANDED.name
 ) {
     fun toUserPreferences(): UserPreferences = UserPreferences(
         themeMode = runCatching { ThemeMode.valueOf(themeMode) }.getOrDefault(ThemeMode.AMOLED),
@@ -131,7 +133,9 @@ data class BackupPreferences(
         lockScreenPickerEnabled = lockScreenPickerEnabled,
         lockScreenAutoOpenOnScreenOn = lockScreenPickerEnabled && lockScreenAutoOpenOnScreenOn,
         visualizerStyle = runCatching { VisualizerStyle.valueOf(visualizerStyle) }.getOrDefault(VisualizerStyle.BARS),
-        visualizerReactiveAudio = visualizerReactiveAudio
+        visualizerReactiveAudio = visualizerReactiveAudio,
+        trackTitleDisplayMode = runCatching { TrackTitleDisplayMode.valueOf(trackTitleDisplayMode) }
+            .getOrDefault(TrackTitleDisplayMode.EXPANDED)
     )
 
     companion object {
@@ -149,7 +153,8 @@ data class BackupPreferences(
             lockScreenPickerEnabled = prefs.lockScreenPickerEnabled,
             lockScreenAutoOpenOnScreenOn = prefs.lockScreenAutoOpenOnScreenOn,
             visualizerStyle = prefs.visualizerStyle.name,
-            visualizerReactiveAudio = prefs.visualizerReactiveAudio
+            visualizerReactiveAudio = prefs.visualizerReactiveAudio,
+            trackTitleDisplayMode = prefs.trackTitleDisplayMode.name
         )
     }
 }

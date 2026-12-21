@@ -40,6 +40,12 @@ enum class VisualizerStyle(val label: String) {
     WAVE("Onda")
 }
 
+enum class TrackTitleDisplayMode(val label: String) {
+    COMPACT("Compacto"),
+    MARQUEE("Animado"),
+    EXPANDED("Expandido")
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.AMOLED,
     val useDynamicAlbumColors: Boolean = true,
@@ -58,6 +64,7 @@ data class UserPreferences(
     val lockScreenAutoOpenOnScreenOn: Boolean = false,
     val visualizerStyle: VisualizerStyle = VisualizerStyle.BARS,
     val visualizerReactiveAudio: Boolean = false,
+    val trackTitleDisplayMode: TrackTitleDisplayMode = TrackTitleDisplayMode.EXPANDED,
     val smartPlaylists: List<SmartPlaylistDefinition> = DefaultSmartPlaylists.all()
 )
 
@@ -82,6 +89,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LOCK_SCREEN_AUTO_OPEN = booleanPreferencesKey("lock_screen_auto_open")
         val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
         val VISUALIZER_REACTIVE_AUDIO = booleanPreferencesKey("visualizer_reactive_audio")
+        val TRACK_TITLE_DISPLAY_MODE = stringPreferencesKey("track_title_display_mode")
         val SMART_PLAYLISTS_JSON = stringPreferencesKey("smart_playlists_json")
     }
 
@@ -97,6 +105,10 @@ class UserPreferencesRepository(private val context: Context) {
 
         val visName = prefs[Keys.VISUALIZER_STYLE] ?: VisualizerStyle.BARS.name
         val visStyle = runCatching { VisualizerStyle.valueOf(visName) }.getOrDefault(VisualizerStyle.BARS)
+
+        val titleModeName = prefs[Keys.TRACK_TITLE_DISPLAY_MODE] ?: TrackTitleDisplayMode.EXPANDED.name
+        val titleMode = runCatching { TrackTitleDisplayMode.valueOf(titleModeName) }
+            .getOrDefault(TrackTitleDisplayMode.EXPANDED)
 
         val legacyCrossfade = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 10)
         val fadeOut = (prefs[Keys.FADE_OUT_SECONDS] ?: legacyCrossfade).coerceIn(0, 10)
@@ -120,6 +132,7 @@ class UserPreferencesRepository(private val context: Context) {
             lockScreenAutoOpenOnScreenOn = prefs[Keys.LOCK_SCREEN_AUTO_OPEN] ?: false,
             visualizerStyle = visStyle,
             visualizerReactiveAudio = prefs[Keys.VISUALIZER_REACTIVE_AUDIO] ?: false,
+            trackTitleDisplayMode = titleMode,
             smartPlaylists = SmartPlaylistCodec.decode(prefs[Keys.SMART_PLAYLISTS_JSON])
         )
     }
@@ -199,6 +212,10 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.VISUALIZER_REACTIVE_AUDIO] = enabled }
     }
 
+    suspend fun setTrackTitleDisplayMode(mode: TrackTitleDisplayMode) {
+        context.dataStore.edit { it[Keys.TRACK_TITLE_DISPLAY_MODE] = mode.name }
+    }
+
     suspend fun saveSmartPlaylists(list: List<SmartPlaylistDefinition>) {
         context.dataStore.edit {
             it[Keys.SMART_PLAYLISTS_JSON] = SmartPlaylistCodec.encode(list)
@@ -245,6 +262,7 @@ class UserPreferencesRepository(private val context: Context) {
                     restored.lockScreenPickerEnabled && restored.lockScreenAutoOpenOnScreenOn
                 prefs[Keys.VISUALIZER_STYLE] = restored.visualizerStyle.name
                 prefs[Keys.VISUALIZER_REACTIVE_AUDIO] = restored.visualizerReactiveAudio
+                prefs[Keys.TRACK_TITLE_DISPLAY_MODE] = restored.trackTitleDisplayMode.name
                 prefs[Keys.GAME_HIGH_SCORES] = GameHighScoresCodec.encode(incomingHighScores)
                 prefs[Keys.SMART_PLAYLISTS_JSON] = SmartPlaylistCodec.encode(incomingSmartPlaylists)
             } else {
